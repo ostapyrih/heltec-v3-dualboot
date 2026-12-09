@@ -17,21 +17,24 @@ index 06c56a7..495069b 100644
    #error "need to implement format()"
  #endif
 diff --git a/examples/companion_radio/main.cpp b/examples/companion_radio/main.cpp
-index 57a33c1..b1a0557 100644
+index 57a33c1..3356e58 100644
 --- a/examples/companion_radio/main.cpp
 +++ b/examples/companion_radio/main.cpp
-@@ -2,6 +2,10 @@
+@@ -2,6 +2,13 @@
  #include <Mesh.h>
  #include "MyMesh.h"
  
 +#ifdef MDB_DUALBOOT
 +  #include "helpers/esp32/MeshDualbootHook.h"
 +#endif
++#ifdef MC_BLE_MAC_OFFSET
++  #include <esp_mac.h>
++#endif
 +
  #if defined(ENABLE_WIFI_INTERFACE) && defined(ENABLE_ESP_MDNS)
  #define HAS_ESP_MDNS
  #include <ESPmDNS.h>
-@@ -138,6 +142,11 @@ static void loopDuringDisplayRefresh();
+@@ -138,6 +145,22 @@ static void loopDuringDisplayRefresh();
  
  void setup() {
    Serial.begin(115200);
@@ -39,11 +42,22 @@ index 57a33c1..b1a0557 100644
 +#ifdef MDB_DUALBOOT
 +  mdb::check_return_to_selector();
 +#endif
++#ifdef MC_BLE_MAC_OFFSET
++  // Meshtastic on the same board uses the factory MAC. A separate BLE address
++  // keeps phone bondings apart, so the phone doesn't ask to forget the device.
++  {
++    uint8_t base_mac[6];
++    if (esp_efuse_mac_get_default(base_mac) == ESP_OK) {
++      base_mac[5] = static_cast<uint8_t>(base_mac[5] + MC_BLE_MAC_OFFSET);
++      esp_base_mac_addr_set(base_mac);
++    }
++  }
++#endif
 +
    board.begin();
  
  #ifdef HAS_EXTERNAL_WATCHDOG
-@@ -182,7 +191,11 @@ void setup() {
+@@ -182,7 +205,11 @@ void setup() {
    store.begin();
    the_mesh.begin();
  #elif defined(ESP32)
@@ -124,10 +138,10 @@ index 0000000..6efd8ac
 +
 +}  // namespace mdb
 diff --git a/variants/heltec_v3/platformio.ini b/variants/heltec_v3/platformio.ini
-index bb10648..f9db4a0 100644
+index bb10648..17b5b7a 100644
 --- a/variants/heltec_v3/platformio.ini
 +++ b/variants/heltec_v3/platformio.ini
-@@ -401,3 +401,13 @@ lib_deps =
+@@ -401,3 +401,14 @@ lib_deps =
  extends = Heltec_lora32_v3
  build_src_filter = ${Heltec_lora32_v3.build_src_filter}
    +<../examples/kiss_modem/>
@@ -141,3 +155,4 @@ index bb10648..f9db4a0 100644
 +  -D MDB_DUALBOOT=1
 +  -D MC_SPIFFS_LABEL=\"mc_spiffs\"
 +  -D BLE_NAME_PREFIX=\"MC_\"
++  -D MC_BLE_MAC_OFFSET=2
