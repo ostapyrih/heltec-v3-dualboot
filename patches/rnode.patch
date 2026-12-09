@@ -1,5 +1,5 @@
 diff --git a/Boards.h b/Boards.h
-index c059cd6..655a74f 100644
+index c059cd6..6a61670 100644
 --- a/Boards.h
 +++ b/Boards.h
 @@ -166,7 +166,13 @@
@@ -175,7 +175,7 @@ index 5649206..2b50280 100644
      #if MCU_VARIANT == MCU_ESP32
        modem_packet_t *modem_packet = NULL;
 diff --git a/Utilities.h b/Utilities.h
-index f6fbac2..a4d479c 100644
+index f6fbac2..2da3319 100644
 --- a/Utilities.h
 +++ b/Utilities.h
 @@ -16,7 +16,11 @@

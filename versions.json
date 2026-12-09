@@ -1,0 +1,18 @@
+{
+  "meshtastic": {
+    "version": "2.7.26.54e0d8d",
+    "bin": "bins/meshtastic-2.7.26.54e0d8d.bin"
+  },
+  "rnode": {
+    "version": "1.86",
+    "bin": "bins/rnode-1.86.bin"
+  },
+  "meshcore": {
+    "version": "1.19.0",
+    "bin": "bins/meshcore-1.19.0-heltec-v3-dualboot.bin"
+  },
+  "selector": {
+    "version": "be701a6b4cc95adcf2afd22ccd541fc3f9fb5784",
+    "bin": "bins/selector.bin"
+  }
+}

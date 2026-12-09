@@ -6,3 +6,4 @@ meshtastic_official/
 RNode_Firmware/
 .pio/
 __pycache__/
+.build/

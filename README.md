@@ -59,6 +59,13 @@ pip install esptool
 ```
 На Windows: `.\flash_heltec_v3.ps1 -Port COM3`.
 
+## Оновлення прошивок
+```sh
+python3 dualboot_update.py check                                  # чи вийшли нові версії
+python3 dualboot_update.py update --flash /dev/cu.usbserial-0001  # зібрати й прошити оновлене
+```
+Деталі в [UPDATE_MANAGER.md](UPDATE_MANAGER.md).
+
 ## Вихідні коди підпроєктів (`patches/`)
 Папки `dualboot/`, `meshtastic_official/`, `RNode_Firmware/` у репозиторій не входять. Усі зміни в них лежать у `patches/`, і їх можна відновити так:
 

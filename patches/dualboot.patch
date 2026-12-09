@@ -67,7 +67,7 @@ index 0000000..6efd8ac
 +
 +}  // namespace mdb
 diff --git a/README.md b/README.md
-index b44a230..175cbb2 100644
+index b44a230..ca03973 100644
 --- a/README.md
 +++ b/README.md
 @@ -29,14 +29,19 @@ This tool ships alongside five companion repos under the `official-mesh` org:
@@ -190,7 +190,7 @@ index 0000000..2a80e48
 +mc_spiffs,  data, spiffs,   0x7B0000,  0x40000,
 +coredump,   data, coredump, 0x7F0000,  0x10000,
 diff --git a/scripts/flash_all.py b/scripts/flash_all.py
-index d1e06eb..01a34f4 100755
+index d1e06eb..e76fc48 100755
 --- a/scripts/flash_all.py
 +++ b/scripts/flash_all.py
 @@ -9,12 +9,13 @@
@@ -398,15 +398,8 @@ index d1e06eb..01a34f4 100755
          erase_region(args.port, args.baud, offsets["otadata"], 0x2000, args.dry_run)
  
      write_flash(args.port, args.baud, flash_size, pairs, args.dry_run)
-diff --git a/selector/lib/ed25519 b/selector/lib/ed25519
-deleted file mode 160000
-index b1f19fa..0000000
---- a/selector/lib/ed25519
-+++ /dev/null
-@@ -1 +0,0 @@
--Subproject commit b1f19fab4aebe607805620d25a5e42566ce46a0e
 diff --git a/selector/platformio.ini b/selector/platformio.ini
-index d29aae3..a566ac5 100644
+index d29aae3..facc785 100644
 --- a/selector/platformio.ini
 +++ b/selector/platformio.ini
 @@ -38,6 +38,26 @@ build_flags =
@@ -437,7 +430,7 @@ index d29aae3..a566ac5 100644
  platform = espressif32@6.11.0
  board = t_beams3_supreme
 diff --git a/selector/slots_build.py b/selector/slots_build.py
-index 73fd990..0500ed3 100644
+index 73fd990..7b6e635 100644
 --- a/selector/slots_build.py
 +++ b/selector/slots_build.py
 @@ -4,8 +4,8 @@
@@ -479,7 +472,7 @@ index 73fd990..0500ed3 100644
  
  _apply()
 diff --git a/selector/src/main.cpp b/selector/src/main.cpp
-index ea2a4f6..11b9de6 100644
+index ea2a4f6..5fade2a 100644
 --- a/selector/src/main.cpp
 +++ b/selector/src/main.cpp
 @@ -17,6 +17,7 @@
@@ -679,7 +672,7 @@ index ea2a4f6..11b9de6 100644
      Serial.printf("[selector] alive sel=%s oled=%d phase=%d cancel=%d  live_probe(0x%02x)=%u\n",
                    sel_name, (int)oled_ok, g_phase,
 diff --git a/slots.json b/slots.json
-index 11d744b..1451333 100644
+index 11d744b..6033ff9 100644
 --- a/slots.json
 +++ b/slots.json
 @@ -1,5 +1,5 @@
@@ -712,7 +705,7 @@ index 11d744b..1451333 100644
      {
        "name": "Official",
 diff --git a/tests/test_flash_all.py b/tests/test_flash_all.py
-index b178fe4..158f06f 100644
+index b178fe4..6130e22 100644
 --- a/tests/test_flash_all.py
 +++ b/tests/test_flash_all.py
 @@ -26,6 +26,7 @@ def _load_flash_all():
@@ -776,7 +769,7 @@ index b178fe4..158f06f 100644
      out = subprocess.run(
          [sys.executable, str(SCRIPT),
 diff --git a/tests/test_partitions.py b/tests/test_partitions.py
-index 2af08f3..5260aef 100644
+index 2af08f3..066f171 100644
 --- a/tests/test_partitions.py
 +++ b/tests/test_partitions.py
 @@ -54,6 +54,20 @@ def test_partition_pairs_are_well_formed():
