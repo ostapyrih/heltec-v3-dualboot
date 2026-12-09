@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heltec V3 Tripleboot — web flasher</title>
+<meta name="description" content="Meshtastic, RNode and MeshCore on one Heltec WiFi LoRa 32 V3. Flash from the browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232563eb'/><path d='M9 21a10 10 0 0 1 14 0M12 17.5a6 6 0 0 1 8 0' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/><circle cx='16' cy='23' r='2' fill='white'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <span class="brand">Heltec V3 Tripleboot</span>
+    <nav>
+      <a href="https://github.com/ostapyrih/heltec-v3-dualboot">GitHub</a>
+      <button id="lang" class="lang" type="button" aria-label="Language">EN</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1 data-i18n="title">Три прошивки на одній Heltec V3</h1>
+    <p class="lead" data-i18n="lead">Meshtastic, RNode (Reticulum) і MeshCore живуть на одній платі Heltec WiFi LoRa 32 V3. Прошивку вибираєш у меню при старті, налаштування кожної зберігаються окремо.</p>
+    <ul class="chips" id="versions">
+      <li>Meshtastic <b>…</b></li><li>RNode <b>…</b></li><li>MeshCore <b>…</b></li>
+    </ul>
+  </section>
+
+  <section class="card" id="flasher">
+    <h2 data-i18n="flashTitle">Прошити з браузера</h2>
+    <div id="unsupported" class="note warn" hidden data-i18n="unsupported">Твій браузер не вміє працювати з USB-портом. Відкрий цю сторінку в Chrome або Edge на комп'ютері.</div>
+
+    <fieldset class="modes">
+      <legend data-i18n="modeLegend">Що робимо</legend>
+      <label class="mode"><input type="radio" name="mode" value="full" checked>
+        <span><b data-i18n="modeFull">Повне встановлення</b><small data-i18n="modeFullHint">Стирає всю пам'ять плати. Для нової плати або переходу з іншої прошивки.</small></span></label>
+      <label class="mode"><input type="radio" name="mode" value="update">
+        <span><b data-i18n="modeUpdate">Оновлення</b><small data-i18n="modeUpdateHint">Перезаписує лише меню й три прошивки. Налаштування, ключі й контакти лишаються.</small></span></label>
+      <label class="mode"><input type="radio" name="mode" value="rnode">
+        <span><b data-i18n="modeRnode">Лише провіжинінг RNode</b><small data-i18n="modeRnodeHint">Записує EEPROM RNode (провіжинінг + firmware hash). Налаштування RNode скинуться.</small></span></label>
+    </fieldset>
+
+    <label class="field" id="band-field">
+      <span data-i18n="band">Діапазон LoRa твоєї плати</span>
+      <select id="band">
+        <option value="868" data-i18n="band868">863–928 МГц (868 / 915)</option>
+        <option value="433" data-i18n="band433">433 МГц</option>
+      </select>
+    </label>
+
+    <button id="go" class="go" type="button" data-i18n="go">Підключити і прошити</button>
+
+    <div id="progress" class="progress" hidden>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <p id="status" class="status" aria-live="polite"></p>
+    </div>
+    <details class="log"><summary data-i18n="log">Журнал</summary><pre id="log"></pre></details>
+
+    <p class="fine" data-i18n-html="portHint">Плата не з'являється у списку? Візьми кабель з передачею даних і встанови драйвер <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers">CP210x</a>. Якщо прошивка не стартує, затисни <kbd>PRG</kbd>, натисни <kbd>RST</kbd>, відпусти <kbd>PRG</kbd> і спробуй ще раз.</p>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="rnodeTitle">RNode: провіжинінг і firmware hash</h2>
+    <p data-i18n-html="rnodeText">Звичайний RNode після прошивки треба ще провіжинити (<code>rnodeconf --rom</code>) і записати firmware hash (<code>rnodeconf --firmware-hash</code>). Тут обидва кроки виконуються під час прошивки: сайт генерує EEPROM RNode з випадковим серійником і хешем саме цього образу і пише його в розділ <code>nvs_rnode</code>. Нічого додатково запускати не треба.</p>
+    <p data-i18n-html="rnodeCheck">Перевірити можна так: вибери RNode у меню і виконай <code>rnodeconf /dev/ttyUSB0 -i</code>. Має бути «Device info» з моделлю Heltec LoRa32 v3.</p>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="useTitle">Як користуватись</h2>
+    <dl class="howto">
+      <dt data-i18n="useMenuT">Меню при старті</dt>
+      <dd data-i18n-html="useMenu">Короткий клік <kbd>PRG</kbd> перемикає пункт, довгий запускає вибране. Без натискань через 5 с запускається остання прошивка. Пункти: Meshtastic, RNode, MeshCore, Power Off.</dd>
+      <dt data-i18n="useBackT">Повернутись у меню</dt>
+      <dd data-i18n-html="useBack">Натисни й відпусти <kbd>RST</kbd>, одразу затисни <kbd>PRG</kbd> приблизно на секунду.</dd>
+      <dt>Meshtastic</dt>
+      <dd data-i18n-html="useMt">Застосунок Meshtastic (Android, iOS, <a href="https://client.meshtastic.org">web</a>) через Bluetooth або USB.</dd>
+      <dt>RNode</dt>
+      <dd data-i18n-html="useRn">Через USB з Reticulum / NomadNet / MeshChat або по Bluetooth із Sideband. Щоб спарити Bluetooth, тримай <kbd>PRG</kbd> 5–10 с. Короткий клік вмикає або вимикає Bluetooth.</dd>
+      <dt>MeshCore</dt>
+      <dd data-i18n-html="useMc">Застосунок MeshCore через Bluetooth, пристрій називається <code>MC_…</code>.</dd>
+    </dl>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p data-i18n-html="foot">Неофіційна збірка. Прошивки: <a href="https://github.com/meshtastic/firmware">Meshtastic</a> (GPL-3.0), <a href="https://github.com/markqvist/RNode_Firmware">RNode</a> (GPL-3.0), <a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a> (MIT), меню <a href="https://github.com/official-mesh/dualboot">official-mesh/dualboot</a> (AGPL-3.0). Наші зміни лежать у <a href="https://github.com/ostapyrih/heltec-v3-dualboot/tree/main/patches">patches/</a>.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

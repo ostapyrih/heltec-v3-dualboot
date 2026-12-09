@@ -17,6 +17,7 @@ Upstream не публікує dualboot-збірок, тому для кожно
   python3 dualboot_update.py update meshtastic --beta
   python3 dualboot_update.py update --flash /dev/cu.usbserial-0001
   python3 dualboot_update.py flash /dev/cu.usbserial-0001 rnode
+  python3 dualboot_update.py provision-rnode /dev/cu.usbserial-0001 --band 868
 """
 
 from __future__ import annotations
@@ -377,6 +378,24 @@ def flash(port: str, names: list[str], baud: int) -> None:
     say("✓ Прошито. Розділи з даними (налаштування, ключі) не зачеплено.")
 
 
+def provision_rnode(port: str, band: str, baud: int) -> None:
+    """Пише провіжинений EEPROM RNode (провіжинінг + firmware hash) у nvs_rnode."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import rnode_eeprom
+    fw = ROOT / load_versions()["rnode"]["bin"]
+    out = BUILD / "nvs_rnode.bin"
+    BUILD.mkdir(exist_ok=True)
+    try:
+        out.write_bytes(rnode_eeprom.build(fw.read_bytes(), band))
+    except ValueError as e:
+        raise Fail(f"{fw.name}: {e}")
+    say(f"  RNode EEPROM ({band} МГц, hash {fw.name}) → nvs_rnode 0x012000")
+    must(esptool_cmd() + ["--chip", "esp32s3", "--port", port, "--baud", str(baud),
+                          "--before", "default_reset", "--after", "hard_reset",
+                          "write_flash", "0x012000", str(out)], ROOT)
+    say("✓ RNode провіжинено. Налаштування RNode скинуто, інші прошивки не зачеплено.")
+
+
 # ─── CLI ────────────────────────────────────────────────────────
 def pick(raw: list[str]) -> list[str]:
     if not raw or "all" in raw:
@@ -409,8 +428,16 @@ def main() -> int:
     p.add_argument("components", nargs="*")
     p.add_argument("--baud", type=int, default=460800)
 
+    p = sub.add_parser("provision-rnode", help="записати провіжинінг і firmware hash RNode (nvs_rnode)")
+    p.add_argument("port")
+    p.add_argument("--band", default="868", choices=["868", "915", "433"])
+    p.add_argument("--baud", type=int, default=460800)
+
     a = ap.parse_args()
     try:
+        if a.cmd == "provision-rnode":
+            provision_rnode(a.port, a.band, a.baud)
+            return 0
         names = pick(a.components)
         if a.cmd == "check":
             found = check(names, a.beta)

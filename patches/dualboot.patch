@@ -672,7 +672,7 @@ index ea2a4f6..8fa744b 100644
      Serial.printf("[selector] alive sel=%s oled=%d phase=%d cancel=%d  live_probe(0x%02x)=%u\n",
                    sel_name, (int)oled_ok, g_phase,
 diff --git a/slots.json b/slots.json
-index 11d744b..6033ff9 100644
+index 11d744b..46b39e4 100644
 --- a/slots.json
 +++ b/slots.json
 @@ -1,5 +1,5 @@
@@ -693,7 +693,7 @@ index 11d744b..6033ff9 100644
 +    },
 +    {
 +      "name": "RNode",
-+      "build": {"kind": "literal", "path": "C:/Users/ostap/.gemini/antigravity/scratch/RNode_Firmware/.pio/build/heltec_v3_dualboot/firmware.bin"}
++      "build": {"kind": "literal", "path": "../.build/rnode/.pio/build/heltec_v3_dualboot/firmware.bin"}
 +    },
 +    {
 +      "name": "MeshCore",

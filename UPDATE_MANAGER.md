@@ -1,59 +1,63 @@
-# Оновлення прошивок (`dualboot_update.py`)
+# Updating firmwares (`dualboot_update.py`)
 
-Upstream не публікує dualboot-збірок під нашу розкладку розділів, тому скрипт
-**сам збирає** нові версії з вихідного коду з нашими патчами:
+Upstream projects don't publish dualboot builds for this partition layout, so the script
+**builds new versions itself** from source with our patches:
 
-1. дивиться на GitHub, чи вийшла нова версія;
-2. викачує потрібний тег у `.build/<назва>` (папка не комітиться);
-3. накладає патч з `patches/` (повернення в селектор, таблиця розділів тощо);
-4. збирає через PlatformIO;
-5. кладе bin у `bins/` (стару версію видаляє, вона лишається в історії git) і записує версію в `versions.json`;
-6. за бажанням прошиває **лише оновлені слоти**. Налаштування, ключі й дані не зачіпаються.
+1. checks GitHub for a new release;
+2. fetches that tag into `.build/<name>` (not committed);
+3. applies the patch from `patches/` (return-to-menu hook, partition table, etc.);
+4. builds with PlatformIO;
+5. puts the image into `bins/` (the old one is removed, it stays in git history) and records the version in `versions.json`;
+6. optionally flashes **only the updated slots**. Settings, keys and data are not touched.
 
-## Команди
+## Commands
 ```sh
-python3 dualboot_update.py check                  # що оновилось
-python3 dualboot_update.py check --beta           # + бета-релізи Meshtastic (2.8.x)
-python3 dualboot_update.py update                 # зібрати все, що оновилось
+python3 dualboot_update.py check                  # what has a new release
+python3 dualboot_update.py check --beta           # include Meshtastic beta releases (2.8.x)
+python3 dualboot_update.py update                 # build everything that changed
 python3 dualboot_update.py update meshtastic rnode
-python3 dualboot_update.py update --flash /dev/cu.usbserial-0001   # зібрати й одразу прошити
-python3 dualboot_update.py flash /dev/cu.usbserial-0001 meshcore   # прошити слот з bins/
+python3 dualboot_update.py update --flash /dev/cu.usbserial-0001   # build and flash right away
+python3 dualboot_update.py flash /dev/cu.usbserial-0001 meshcore   # flash a slot from bins/
+python3 dualboot_update.py provision-rnode /dev/cu.usbserial-0001 --band 868   # RNode EEPROM
 ```
-На Windows те саме через `.\dualboot_update.ps1 check`, `.\dualboot_update.ps1 update --flash COM3`.
+On Windows use the wrapper: `.\dualboot_update.ps1 check`, `.\dualboot_update.ps1 update --flash COM3`.
 
-Після оновлення закоміть результат, щоб на іншому комп'ютері були ті самі bin:
+Commit the result so other machines (and the web flasher) get the same images:
 ```sh
-git add -A && git commit -m "Оновлення прошивок" && git push
+git add -A && git commit -m "Update firmwares" && git push
 ```
+Pushing changes to `bins/` or `versions.json` redeploys the web flasher automatically.
 
-## Джерела версій
-| Компонент | Upstream | Що вважається новою версією | Патч | Слот |
-|-----------|----------|-----------------------------|------|------|
-| Selector | `official-mesh/dualboot` | новий коміт у гілці `rc4` | `patches/dualboot.patch` | `factory` `0x020000` |
-| Meshtastic | `meshtastic/firmware` | стабільний реліз `vX.Y.Z.hash` (з `--beta` — також бета) | `patches/meshtastic.patch` | `ota_0` `0x080000` |
-| RNode | `markqvist/RNode_Firmware` | реліз `X.YY` | `patches/rnode.patch` | `ota_1` `0x290000` |
-| MeshCore | `meshcore-dev/MeshCore` | реліз `companion-vX.Y.Z` | `meshcore_dualboot.patch` | `ota_2` `0x4A0000` |
+## Version sources
+| Component | Upstream | What counts as a new version | Patch | Slot |
+|-----------|----------|------------------------------|-------|------|
+| Selector | `official-mesh/dualboot` | new commit on branch `rc4` | `patches/dualboot.patch` | `factory` `0x020000` |
+| Meshtastic | `meshtastic/firmware` | stable release `vX.Y.Z.hash` (with `--beta` also betas) | `patches/meshtastic.patch` | `ota_0` `0x080000` |
+| RNode | `markqvist/RNode_Firmware` | release `X.YY` | `patches/rnode.patch` | `ota_1` `0x290000` |
+| MeshCore | `meshcore-dev/MeshCore` | release `companion-vX.Y.Z` | `meshcore_dualboot.patch` | `ota_2` `0x4A0000` |
 
-Meshtastic, RNode і MeshCore беруть хук `MeshDualbootHook.h` і таблицю розділів з `.build/dualboot`.
-Скрипт готує його сам, з коміту селектора, записаного у `versions.json`.
+Meshtastic, RNode and MeshCore take the `MeshDualbootHook.h` hook and the partition table from `.build/dualboot`.
+The script prepares it automatically from the selector commit recorded in `versions.json`.
 
-## Потрібно
+RNode firmware-hash validation is disabled in our build, so updating RNode doesn't require re-provisioning.
+
+## Requirements
 - Python 3.8+, git
 - PlatformIO: `pip install platformio`
-- esptool (тільки для прошивки): `pip install esptool`
+- esptool (flashing only): `pip install esptool`
 
-Перша збірка кожної прошивки качає тулчейни і триває 10+ хв, наступні проходять швидше.
-Скрипт ходить у GitHub API без токена (60 запитів на годину). Якщо вперся в ліміт, задай `GITHUB_TOKEN`.
+The first build of each firmware downloads toolchains and takes 10+ minutes, later builds are faster.
+The script uses the GitHub API without a token (60 requests per hour). If you hit the limit, set `GITHUB_TOKEN`.
 
-## Якщо патч не наклався
-Значить, upstream змінив саме ті місця, які ми правимо. Скрипт зупинить цей компонент і скаже, що робити:
+## If a patch doesn't apply
+Upstream changed exactly the lines we modify. The script stops that component and tells you what to do:
 ```sh
-cd .build/<назва>          # тут код нової версії з частково накладеним патчем
-# виправ конфлікти вручну, перевір: pio run -e <env>
-git add -A && git diff --cached HEAD > ../../patches/<назва>.patch
-python3 dualboot_update.py update <назва>
+cd .build/<name>          # new version's source with the patch partly applied
+# resolve the conflicts by hand, check: pio run -e <env>
+git add -A && git diff --cached HEAD > ../../patches/<name>.patch
+python3 dualboot_update.py update <name>
 ```
 
-## Бета Meshtastic
-`--beta` бере alpha/beta-релізи (зараз 2.8.x). Між мажорними версіями формат налаштувань може змінюватися.
-Якщо після прошивки щось не так, поверни попередній bin з історії git і проший його через `flash`.
+## Meshtastic beta
+`--beta` picks alpha/beta releases (currently 2.8.x). The settings format may change between major versions.
+If something breaks after flashing, take the previous image from git history and flash it with `flash`.

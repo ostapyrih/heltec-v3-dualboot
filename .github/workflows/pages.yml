@@ -1,0 +1,42 @@
+name: Web flasher (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "bins/**", "versions.json", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/bins
+          cp -r site/. _site/
+          cp versions.json _site/
+          cp bins/bootloader.bin bins/partitions.bin _site/bins/
+          # only the firmware images versions.json points to
+          for k in selector meshtastic rnode meshcore; do
+            cp "$(jq -r ".$k.bin" versions.json)" _site/bins/
+          done
+          ls -la _site _site/bins
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v4
