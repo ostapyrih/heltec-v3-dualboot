@@ -472,7 +472,7 @@ index 73fd990..7b6e635 100644
  
  _apply()
 diff --git a/selector/src/main.cpp b/selector/src/main.cpp
-index ea2a4f6..5fade2a 100644
+index ea2a4f6..8fa744b 100644
 --- a/selector/src/main.cpp
 +++ b/selector/src/main.cpp
 @@ -17,6 +17,7 @@
@@ -539,7 +539,7 @@ index ea2a4f6..5fade2a 100644
    switch (s) {
      case SLOT_0: return MDB_SLOT0_NAME;
      case SLOT_1: return MDB_SLOT1_NAME;
-+#if N_SLOTS >= 3
++#if MDB_N_SLOTS >= 3
 +    case SLOT_2: return MDB_SLOT2_NAME;
 +#endif
      default:     return "?";
@@ -552,7 +552,7 @@ index ea2a4f6..5fade2a 100644
 -    : ESP_PARTITION_SUBTYPE_APP_OTA_1;
 +  switch (s) {
 +    case SLOT_0: return ESP_PARTITION_SUBTYPE_APP_OTA_0;
-+#if N_SLOTS >= 3
++#if MDB_N_SLOTS >= 3
 +    case SLOT_2: return ESP_PARTITION_SUBTYPE_APP_OTA_2;
 +#endif
 +    case SLOT_1:
