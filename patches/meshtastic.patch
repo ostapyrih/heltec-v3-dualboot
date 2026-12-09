@@ -1,0 +1,43 @@
+diff --git a/meshtestic b/meshtestic
+--- a/meshtestic
++++ b/meshtestic
+@@ -1 +1 @@
+-Subproject commit dcac7e5673005f4d8a2b1f0f6e06877b689d7519
++Subproject commit dcac7e5673005f4d8a2b1f0f6e06877b689d7519-dirty
+diff --git a/src/main.cpp b/src/main.cpp
+index 084dd29..1336247 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -311,8 +311,14 @@ void printInfo()
+     LOG_INFO("S:B:%d,%s,%s,%s", HW_VENDOR, optstr(APP_VERSION), optstr(APP_ENV), optstr(APP_REPO));
+ }
+ #ifndef PIO_UNIT_TESTING
++#ifdef MDB_DUALBOOT
++#include "MeshDualbootHook.h"
++#endif
+ void setup()
+ {
++#ifdef MDB_DUALBOOT
++    mdb::check_return_to_selector();
++#endif
+ 
+     // initialize power HAL layer as early as possible
+     powerHAL_init();
+diff --git a/variants/esp32s3/heltec_v3/platformio.ini b/variants/esp32s3/heltec_v3/platformio.ini
+index 2f53c87..7bed2b9 100644
+--- a/variants/esp32s3/heltec_v3/platformio.ini
++++ b/variants/esp32s3/heltec_v3/platformio.ini
+@@ -18,3 +18,13 @@ build_flags =
+   ${esp32s3_base.build_flags}
+   -D HELTEC_V3
+   -I variants/esp32s3/heltec_v3
++
++[env:heltec-v3-dualboot]
++extends = env:heltec-v3
++custom_meshtastic_display_name = Heltec V3 (dualboot)
++custom_meshtastic_partition_scheme = mesh-dualboot-8MB
++board_build.partitions = ../dualboot/partitions_app_heltec_v3_8MB.csv
++build_flags =
++  ${env:heltec-v3.build_flags}
++  -D MDB_DUALBOOT=1
++  -I ../dualboot

@@ -1,0 +1,802 @@
+diff --git a/MeshDualbootHook.h b/MeshDualbootHook.h
+new file mode 100644
+index 0000000..6efd8ac
+--- /dev/null
++++ b/MeshDualbootHook.h
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Cooperative return-to-selector hook for mesh-dualboot on ESP32-S3.
++// Include in firmware setup() via mdb::check_return_to_selector().
++
++#pragma once
++
++#include <Arduino.h>
++#include <esp_ota_ops.h>
++#include <esp_partition.h>
++#include <esp_system.h>
++
++#ifndef MDB_HOOK_PIN_BUTTON
++#define MDB_HOOK_PIN_BUTTON 0
++#endif
++
++#ifndef MDB_HOOK_STARTUP_WINDOW_MS
++#define MDB_HOOK_STARTUP_WINDOW_MS 1500
++#endif
++
++#ifndef MDB_HOOK_HOLD_MS
++#define MDB_HOOK_HOLD_MS 900
++#endif
++
++namespace mdb {
++
++inline void return_to_selector() {
++  const esp_partition_t* factory = esp_partition_find_first(
++      ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr);
++  if (factory != nullptr) {
++    esp_ota_set_boot_partition(factory);
++    delay(50);
++    esp_restart();
++  }
++}
++
++inline void check_return_to_selector() {
++  pinMode(MDB_HOOK_PIN_BUTTON, INPUT_PULLUP);
++  // Wait up to MDB_HOOK_STARTUP_WINDOW_MS after boot for user to press & hold PRG
++  // (pressing PRG *before* RST enters ROM download mode on GPIO0).
++  unsigned long win_start = millis();
++  unsigned long hold_start = 0;
++  while (millis() - win_start < MDB_HOOK_STARTUP_WINDOW_MS || hold_start != 0) {
++    if (digitalRead(MDB_HOOK_PIN_BUTTON) == LOW) {
++      if (hold_start == 0) {
++        hold_start = millis();
++      } else if (millis() - hold_start >= MDB_HOOK_HOLD_MS) {
++        return_to_selector();
++      }
++    } else {
++      hold_start = 0;
++      if (millis() - win_start >= MDB_HOOK_STARTUP_WINDOW_MS) {
++        break;
++      }
++    }
++    delay(20);
++  }
++}
++
++// Kept as no-op for caller compatibility; runtime PRG stays free for RNode (BLE pairing at 5s).
++inline void clear_double_reset_arm() {}
++
++}  // namespace mdb
+diff --git a/README.md b/README.md
+index b44a230..175cbb2 100644
+--- a/README.md
++++ b/README.md
+@@ -29,14 +29,19 @@ This tool ships alongside five companion repos under the `official-mesh` org:
+ 
+ A small **selector** app lives in the `factory` partition. On power-on, the
+ ESP32 bootloader sees an empty `otadata` and boots `factory`. The selector
+-draws a two-item menu, lets you cycle with PRG, and on selection calls
+-`esp_ota_set_boot_partition()` + `esp_restart()` to hand control to either
+-slot. Slot assignments are configured in [`slots.json`](slots.json); by
+-default:
++draws one menu entry per app slot, lets you cycle with PRG, and on selection
++calls `esp_ota_set_boot_partition()` + `esp_restart()` to hand control to
++the chosen slot. Two-slot boards show two firmware entries; Heltec V3 shows
++three. Slot assignments are configured in [`slots.json`](slots.json); by
++default on the original two-slot boards:
+ 
+ * `ota_0` → MeshCore
+ * `ota_1` → Meshtastic
+ 
++On **Heltec WiFi LoRa 32 V3 (8 MB)**, `ota_0` is Meshtastic, `ota_1` is
++RNode, and `ota_2` is MeshCore. `Power Off` follows the app slots. See
++[`partitions_heltec_v3_8MB.csv`](partitions_heltec_v3_8MB.csv).
++
+ Each firmware then auto-boots on subsequent power cycles. To return to the
+ selector you have two options at any time:
+ 
+diff --git a/boards/heltec_v3.json b/boards/heltec_v3.json
+new file mode 100644
+index 0000000..8cbfffd
+--- /dev/null
++++ b/boards/heltec_v3.json
+@@ -0,0 +1,37 @@
++{
++  "build": {
++    "arduino": {
++      "ldscript": "esp32s3_out.ld"
++    },
++    "core": "esp32",
++    "extra_flags": [
++      "-DARDUINO_heltec_wifi_lora_32_V3",
++      "-DARDUINO_USB_MODE=1",
++      "-DARDUINO_RUNNING_CORE=1",
++      "-DARDUINO_EVENT_RUNNING_CORE=1"
++    ],
++    "f_cpu": "240000000L",
++    "f_flash": "80000000L",
++    "flash_mode": "dio",
++    "hwids": [["0x303A", "0x1001"]],
++    "mcu": "esp32s3",
++    "variant": "heltec_wifi_lora_32_V3"
++  },
++  "connectivity": ["wifi", "bluetooth", "lora"],
++  "debug": {
++    "default_tool": "esp-builtin",
++    "onboard_tools": ["esp-builtin"],
++    "openocd_target": "esp32s3.cfg"
++  },
++  "frameworks": ["arduino", "espidf"],
++  "name": "Heltec WiFi LoRa 32 v3 (mesh-dualboot selector)",
++  "upload": {
++    "flash_size": "8MB",
++    "maximum_ram_size": 327680,
++    "maximum_size": 393216,
++    "require_upload_port": true,
++    "speed": 921600
++  },
++  "url": "https://heltec.org/project/wifi-lora-32-v3/",
++  "vendor": "heltec"
++}
+diff --git a/partitions_app_heltec_v3_8MB.csv b/partitions_app_heltec_v3_8MB.csv
+new file mode 100644
+index 0000000..b930c2a
+--- /dev/null
++++ b/partitions_app_heltec_v3_8MB.csv
+@@ -0,0 +1,15 @@
++# mesh-dualboot — APP-VIEW partition table for 8 MB Heltec WiFi LoRa 32 V3.
++# Identical offsets to partitions_heltec_v3_8MB.csv but omits the factory
++# partition so PlatformIO's checkprogsize sees app slots directly.
++#
++# Name,     Type, SubType,  Offset,    Size,      Flags
++nvs,        data, nvs,      0x9000,    0x4000,
++nvs_sel,    data, nvs,      0xd000,    0x3000,
++otadata,    data, ota,      0x10000,   0x2000,
++nvs_rnode,  data, nvs,      0x12000,   0xE000,
++ota_0,      app,  ota_0,    0x80000,   0x210000,
++ota_1,      app,  ota_1,    0x290000,  0x210000,
++ota_2,      app,  ota_2,    0x4A0000,  0x210000,
++spiffs,     data, spiffs,   0x6B0000,  0x100000,
++mc_spiffs,  data, spiffs,   0x7B0000,  0x40000,
++coredump,   data, coredump, 0x7F0000,  0x10000,
+diff --git a/partitions_heltec_v3_8MB.csv b/partitions_heltec_v3_8MB.csv
+new file mode 100644
+index 0000000..2a80e48
+--- /dev/null
++++ b/partitions_heltec_v3_8MB.csv
+@@ -0,0 +1,25 @@
++# mesh-dualboot 8 MB partition table for Heltec WiFi LoRa 32 V3 (Meshtastic + RNode + MeshCore).
++# Slot assignment:
++#   factory   -> selector app (boot menu)
++#   ota_0     -> Meshtastic firmware
++#   ota_1     -> RNode firmware
++#   ota_2     -> MeshCore firmware
++#   spiffs    -> Meshtastic LittleFS (1 MB)
++#   mc_spiffs -> Dedicated MeshCore SPIFFS (256 KB)
++#   nvs_rnode -> Dedicated NVS partition for RNode
++#
++# Three app slots fit by shrinking each former 3.1875 MB OTA slot to 2.0625 MB.
++# This layout requires a full erase + reflash when migrating from dual-boot.
++#
++# Name,     Type, SubType,  Offset,    Size,      Flags
++nvs,        data, nvs,      0x9000,    0x4000,
++nvs_sel,    data, nvs,      0xd000,    0x3000,
++otadata,    data, ota,      0x10000,   0x2000,
++nvs_rnode,  data, nvs,      0x12000,   0xE000,
++factory,    app,  factory,  0x20000,   0x60000,
++ota_0,      app,  ota_0,    0x80000,   0x210000,
++ota_1,      app,  ota_1,    0x290000,  0x210000,
++ota_2,      app,  ota_2,    0x4A0000,  0x210000,
++spiffs,     data, spiffs,   0x6B0000,  0x100000,
++mc_spiffs,  data, spiffs,   0x7B0000,  0x40000,
++coredump,   data, coredump, 0x7F0000,  0x10000,
+diff --git a/scripts/flash_all.py b/scripts/flash_all.py
+index d1e06eb..01a34f4 100755
+--- a/scripts/flash_all.py
++++ b/scripts/flash_all.py
+@@ -9,12 +9,13 @@
+ #   t_beam_supreme  — LilyGo T-Beam Supreme, 8 MB
+ #
+ # Slot assignments (names + default firmware bin paths) come from
+-# ../slots.json. Override per-flash with --slot0 <path> / --slot1 <path>.
++# ../slots.json. Override per-flash with --slot0/--slot1[/--slot2] <path>.
+ #
+ # Usage:
+ #   flash_all.py --board heltec_v4 --port /dev/cu.usbmodem*
+ #   flash_all.py --board heltec_v4 --port ... --only 0
+ #   flash_all.py --board heltec_v4 --port ... --only 1
++#   flash_all.py --board heltec_v4 --port ... --only 2   # triple-boot boards
+ #   flash_all.py --board heltec_v4 --port ... --slot1 ~/builds/mt-2.6.bin
+ #   flash_all.py --board heltec_v4 --port ... --reset-selection
+ 
+@@ -81,6 +82,25 @@ BOARDS = {
+             "ota_1":   0x540000,
+         },
+     },
++    "heltec_v3": {
++        "flash_size": "8MB",
++        "selector_env": "heltec_v3",
++        "offsets": {
++            "bootloader": 0x000000,
++            "partitions": 0x008000,
++            "otadata":    0x010000,
++            "factory":    0x020000,
++            "ota_0":      0x080000,
++            "ota_1":      0x290000,
++            "ota_2":      0x4A0000,
++        },
++        "slot_size": {
++            "factory": 0x60000,
++            "ota_0":   0x210000,
++            "ota_1":   0x210000,
++            "ota_2":   0x210000,
++        },
++    },
+     "t_beam_supreme": {
+         "flash_size": "8MB",
+         "selector_env": "t_beam_supreme",
+@@ -120,6 +140,23 @@ NETOTA_OVERRIDES = {
+             "ota_1":   0x540000,
+         },
+     },
++    "heltec_v3": {
++        "flash_size": "8MB",
++        "selector_env": "heltec_v3",
++        "offsets": {
++            "bootloader": 0x000000,
++            "partitions": 0x008000,
++            "otadata":    0x010000,
++            "factory":    0x020000,
++            "ota_0":      0x080000,
++            "ota_1":      0x3B0000,
++        },
++        "slot_size": {
++            "factory": 0x60000,
++            "ota_0":   0x330000,
++            "ota_1":   0x330000,
++        },
++    },
+     "t_beam_supreme": {
+         "selector_env": "t_beam_supreme_netota",
+         "offsets": {
+@@ -145,20 +182,23 @@ def load_slots(board):
+     slots = cfg.get(board)
+     if not slots:
+         sys.exit(f"slots.json: no entry for board {board!r}")
+-    if len(slots) != 2:
+-        sys.exit(f"slots.json[{board!r}]: expected 2 slots, got {len(slots)}")
++    if len(slots) not in (2, 3):
++        sys.exit(f"slots.json[{board!r}]: expected 2 or 3 slots, got {len(slots)}")
+     return slots
+ 
+ 
+ def default_paths(cfg, slots):
+     sel_dir = REPO_ROOT / f"selector/.pio/build/{cfg['selector_env']}"
+-    return {
++    paths = {
+         "bootloader": str(sel_dir / "bootloader.bin"),
+         "partitions": str(sel_dir / "partitions.bin"),
+         "factory":    str(sel_dir / "firmware.bin"),
+         "ota_0":      _resolve_build(slots[0]["build"]),
+         "ota_1":      _resolve_build(slots[1]["build"]),
+     }
++    if len(slots) == 3:
++        paths["ota_2"] = _resolve_build(slots[2]["build"])
++    return paths
+ 
+ 
+ def find_esptool():
+@@ -211,27 +251,31 @@ def assert_size(label, path, max_size, dry_run=False):
+ 
+ 
+ def parse_only(value, slot_names):
+-    """Map --only value (0/1/selector or a slot name or compat alias) to the
+-    canonical key: 'slot0', 'slot1', or 'selector'."""
++    """Map --only value (slot number/name or selector) to a canonical key."""
+     if value is None:
+         return None
+     v = value.lower()
+     if v in ("selector", "factory"):
+         return "selector"
+-    if v in ("0", "slot0", "ota0", "ota_0"):
+-        return "slot0"
+-    if v in ("1", "slot1", "ota1", "ota_1"):
+-        return "slot1"
++    for i in range(len(slot_names)):
++        if v in (str(i), f"slot{i}", f"ota{i}", f"ota_{i}"):
++            return f"slot{i}"
+     # Match by configured slot name (case-insensitive).
+     for i, n in enumerate(slot_names):
+         if v == n.lower():
+             return f"slot{i}"
+-    # Back-compat aliases that pre-date slots.json.
+-    if v == "meshcore":
++    # Back-compat aliases that pre-date slots.json. On a triple-boot board,
++    # MeshCore has its own named slot; these aliases retain their old meaning
++    # only on the original two-slot boards.
++    if v == "meshcore" and not any(n.lower() == "meshcore" for n in slot_names):
+         return "slot0"
+     if v == "meshtastic":
++        for i, n in enumerate(slot_names):
++            if n.lower() == "meshtastic":
++                return f"slot{i}"
+         return "slot1"
+-    sys.exit(f"--only: unknown value {value!r}; expected 0, 1, selector, or one of {slot_names}")
++    expected = ", ".join(str(i) for i in range(len(slot_names))) + ", selector"
++    sys.exit(f"--only: unknown value {value!r}; expected {expected}, or one of {slot_names}")
+ 
+ 
+ def main():
+@@ -253,6 +297,7 @@ def main():
+     ap.add_argument("--factory")
+     ap.add_argument("--slot0", help="path to firmware bin for slot 0 (ota_0)")
+     ap.add_argument("--slot1", help="path to firmware bin for slot 1 (ota_1)")
++    ap.add_argument("--slot2", help="path to firmware bin for slot 2 (ota_2; triple-boot boards)")
+     # Back-compat aliases.
+     ap.add_argument("--meshcore", help=argparse.SUPPRESS)
+     ap.add_argument("--meshtastic", help=argparse.SUPPRESS)
+@@ -279,6 +324,10 @@ def main():
+     if args.factory:    paths["factory"]    = args.factory
+     if args.slot0:      paths["ota_0"]      = args.slot0
+     if args.slot1:      paths["ota_1"]      = args.slot1
++    if args.slot2:
++        if len(slot_names) < 3:
++            sys.exit("--slot2: this board has only 2 app slots")
++        paths["ota_2"]      = args.slot2
+     # Back-compat: --meshcore/--meshtastic mirror --slot0/--slot1.
+     if args.meshcore:   paths["ota_0"]      = args.meshcore
+     if args.meshtastic: paths["ota_1"]      = args.meshtastic
+@@ -292,26 +341,28 @@ def main():
+ 
+     pairs = []
+ 
+-    if only == "slot0":
+-        assert_size(slot_names[0], paths["ota_0"], slot_size["ota_0"], args.dry_run)
+-        pairs.append((offsets["ota_0"], paths["ota_0"]))
+-    elif only == "slot1":
+-        assert_size(slot_names[1], paths["ota_1"], slot_size["ota_1"], args.dry_run)
+-        pairs.append((offsets["ota_1"], paths["ota_1"]))
+-    elif only == "selector":
++    if only == "selector":
+         assert_size("selector", paths["factory"], slot_size["factory"], args.dry_run)
+         pairs.append((offsets["factory"], paths["factory"]))
++    elif only is not None and only.startswith("slot"):
++        slot_index = int(only[4:])
++        slot_key = f"ota_{slot_index}"
++        assert_size(slot_names[slot_index], paths[slot_key],
++                    slot_size[slot_key], args.dry_run)
++        pairs.append((offsets[slot_key], paths[slot_key]))
+     else:
+         # Full flash. assert_size handles --dry-run by skipping the existence
+         # and size checks so the command line can be inspected without first
+         # building all artifacts.
+-        for label, path, slot in [
++        flash_items = [
+             ("bootloader",   paths["bootloader"], None),
+             ("partitions",   paths["partitions"], None),
+             ("selector",     paths["factory"],    "factory"),
+-            (slot_names[0],  paths["ota_0"],      "ota_0"),
+-            (slot_names[1],  paths["ota_1"],      "ota_1"),
+-        ]:
++        ]
++        for i, label in enumerate(slot_names):
++            slot_key = f"ota_{i}"
++            flash_items.append((label, paths[slot_key], slot_key))
++        for label, path, slot in flash_items:
+             if slot:
+                 assert_size(label, path, slot_size[slot], args.dry_run)
+             elif not args.dry_run:
+@@ -321,9 +372,10 @@ def main():
+             (offsets["bootloader"], paths["bootloader"]),
+             (offsets["partitions"], paths["partitions"]),
+             (offsets["factory"],    paths["factory"]),
+-            (offsets["ota_0"],      paths["ota_0"]),
+-            (offsets["ota_1"],      paths["ota_1"]),
+         ]
++        for i in range(len(slot_names)):
++            slot_key = f"ota_{i}"
++            pairs.append((offsets[slot_key], paths[slot_key]))
+         erase_region(args.port, args.baud, offsets["otadata"], 0x2000, args.dry_run)
+ 
+     write_flash(args.port, args.baud, flash_size, pairs, args.dry_run)
+diff --git a/selector/lib/ed25519 b/selector/lib/ed25519
+deleted file mode 160000
+index b1f19fa..0000000
+--- a/selector/lib/ed25519
++++ /dev/null
+@@ -1 +0,0 @@
+-Subproject commit b1f19fab4aebe607805620d25a5e42566ce46a0e
+diff --git a/selector/platformio.ini b/selector/platformio.ini
+index d29aae3..a566ac5 100644
+--- a/selector/platformio.ini
++++ b/selector/platformio.ini
+@@ -38,6 +38,26 @@ build_flags =
+   -D MDB_AUTO_BOOT_MS=5000
+ build_src_filter = +<*> -<net_ota/>
+ 
++[env:heltec_v3]
++platform = espressif32@6.11.0
++board = heltec_v3
++board_build.partitions = ../partitions_heltec_v3_8MB.csv
++build_flags =
++  -D MDB_BOARD_HELTEC_V3=1
++  -D MDB_DISPLAY_KIND=0
++  -D MDB_PIN_VEXT_EN=36
++  -D MDB_PIN_VEXT_ACTIVE=LOW
++  -D MDB_PIN_SDA=17
++  -D MDB_PIN_SCL=18
++  -D MDB_PIN_OLED_RESET=21
++  -D MDB_PIN_BUTTON=0
++  -D MDB_PIN_LED=35
++  -D MDB_PIN_ADC_CTRL=37
++  -D MDB_OLED_ADDR=0x3C
++  -D MDB_AUTO_BOOT_MS=5000
++  -D MDB_N_SLOTS=3
++build_src_filter = +<*> -<net_ota/>
++
+ [env:t_beam_supreme]
+ platform = espressif32@6.11.0
+ board = t_beams3_supreme
+diff --git a/selector/slots_build.py b/selector/slots_build.py
+index 73fd990..0500ed3 100644
+--- a/selector/slots_build.py
++++ b/selector/slots_build.py
+@@ -4,8 +4,8 @@
+ """PlatformIO pre-script: inject slot names from slots.json into build flags.
+ 
+ Reads ../slots.json, looks up the active env name (which equals the board key),
+-and appends -D MDB_SLOT0_NAME / -D MDB_SLOT1_NAME so main.cpp can print the
+-configured labels on the OLED.
++and appends -D MDB_SLOT0_NAME / -D MDB_SLOT1_NAME (and MDB_SLOT2_NAME for
++triple-boot boards) so main.cpp can print the configured labels on the OLED.
+ """
+ import json
+ import os
+@@ -32,15 +32,21 @@ def _apply():
+     if not slots:
+         print(f"[slots_build] no entry for env {pioenv!r} in slots.json — using defaults")
+         return
+-    if len(slots) != 2:
+-        raise SystemExit(f"slots.json[{pioenv!r}]: expected exactly 2 slots, got {len(slots)}")
++    if len(slots) not in (2, 3):
++        raise SystemExit(f"slots.json[{pioenv!r}]: expected 2 or 3 slots, got {len(slots)}")
+     s0 = slots[0]["name"]
+     s1 = slots[1]["name"]
+-    env.Append(BUILD_FLAGS=[  # type: ignore[name-defined]  # noqa: F821
++    build_flags = [  # type: ignore[name-defined]  # noqa: F821
+         f"-D MDB_SLOT0_NAME={_c_string(s0)}",
+         f"-D MDB_SLOT1_NAME={_c_string(s1)}",
+-    ])
+-    print(f"[slots_build] {pioenv}: slot0={s0!r} slot1={s1!r}")
++    ]
++    print_fields = [f"slot0={s0!r}", f"slot1={s1!r}"]
++    if len(slots) == 3:
++        s2 = slots[2]["name"]
++        build_flags.append(f"-D MDB_SLOT2_NAME={_c_string(s2)}")
++        print_fields.append(f"slot2={s2!r}")
++    env.Append(BUILD_FLAGS=build_flags)  # type: ignore[name-defined]  # noqa: F821
++    print(f"[slots_build] {pioenv}: " + " ".join(print_fields))
+ 
+ 
+ _apply()
+diff --git a/selector/src/main.cpp b/selector/src/main.cpp
+index ea2a4f6..11b9de6 100644
+--- a/selector/src/main.cpp
++++ b/selector/src/main.cpp
+@@ -17,6 +17,7 @@
+ #include <freertos/FreeRTOS.h>
+ #include <freertos/task.h>
+ #include <driver/rtc_io.h>
++#include <esp_sleep.h>
+ 
+ #include "mdb_oled.h"
+ #include "mdb_pref.h"
+@@ -47,49 +48,71 @@
+ #ifndef MDB_SLOT1_NAME
+ #define MDB_SLOT1_NAME "Meshtastic"
+ #endif
++#ifndef MDB_SLOT2_NAME
++#define MDB_SLOT2_NAME "MeshCore"
++#endif
++
++// Most boards have two app slots. Boards with extra flash can opt into a
++// third slot at build time; the matching partition table must provide ota_2.
++#ifndef MDB_N_SLOTS
++#define MDB_N_SLOTS 2
++#endif
++#if MDB_N_SLOTS != 2 && MDB_N_SLOTS != 3
++#error "MDB_N_SLOTS must be 2 or 3"
++#endif
+ 
+ enum Slot : uint8_t {
+   SLOT_0 = 0,
+   SLOT_1 = 1,
+-  N_SLOTS
++  SLOT_2 = 2,
++  N_SLOTS = MDB_N_SLOTS
+ };
+ 
+-// When MDB_HAS_NETOTA_MENU is on, a third menu item ("Net flash...")
+-// follows the two slots. It's not a Slot — committing it doesn't reboot;
+-// it enters a sub-flow that runs mdb_net_ota::run_session() and returns
+-// to the main menu. Layout shrinks rows to fit three.
++// Optional "Net flash..." and Power Off follow the app slots. Net flash
++// doesn't boot a slot; committing it enters a net-OTA sub-flow and returns
++// to the main menu. Shrink rows when the menu has extra entries.
+ #ifdef MDB_HAS_NETOTA_MENU
+-  static constexpr int N_MENU_ITEMS = 3;
+-  static constexpr int ITEM_NETOTA  = 2;
+-  static constexpr int ROW_H        = 14;
+-  static constexpr int ROW_Y0       = 12;
++  static constexpr int N_MENU_ITEMS  = N_SLOTS + 2;
++  static constexpr int ITEM_NETOTA   = N_SLOTS;
++  static constexpr int ITEM_POWEROFF = N_SLOTS + 1;
++  static constexpr int ROW_H         = 11;
++  static constexpr int ROW_Y0        = 12;
+ #else
+-  static constexpr int N_MENU_ITEMS = N_SLOTS;
+-  static constexpr int ROW_H        = 18;
+-  static constexpr int ROW_Y0       = 12;
++  static constexpr int N_MENU_ITEMS  = N_SLOTS + 1;
++  static constexpr int ITEM_POWEROFF = N_SLOTS;
++  static constexpr int ROW_H         = (N_SLOTS >= 3) ? 11 : 14;
++  static constexpr int ROW_Y0        = 12;
+ #endif
+ 
+ static const char* slot_name(Slot s) {
+   switch (s) {
+     case SLOT_0: return MDB_SLOT0_NAME;
+     case SLOT_1: return MDB_SLOT1_NAME;
++#if N_SLOTS >= 3
++    case SLOT_2: return MDB_SLOT2_NAME;
++#endif
+     default:     return "?";
+   }
+ }
+ 
+ static esp_partition_subtype_t slot_subtype(Slot s) {
+-  return s == SLOT_0
+-    ? ESP_PARTITION_SUBTYPE_APP_OTA_0
+-    : ESP_PARTITION_SUBTYPE_APP_OTA_1;
++  switch (s) {
++    case SLOT_0: return ESP_PARTITION_SUBTYPE_APP_OTA_0;
++#if N_SLOTS >= 3
++    case SLOT_2: return ESP_PARTITION_SUBTYPE_APP_OTA_2;
++#endif
++    case SLOT_1:
++    default:     return ESP_PARTITION_SUBTYPE_APP_OTA_1;
++  }
+ }
+ 
+ #ifndef MDB_PIN_OLED_RESET
+ #define MDB_PIN_OLED_RESET -1
+ #endif
+ 
+-// Menu index: 0=SLOT_0, 1=SLOT_1, 2=ITEM_NETOTA (when MDB_HAS_NETOTA_MENU).
++// Menu index: app slots first, then ITEM_NETOTA (when enabled), ITEM_POWEROFF.
+ // Stored as int rather than Slot because Slot only enumerates real slots,
+-// and the netota row is a non-slot menu entry.
++// and the extra menu rows are not slots.
+ static int current = SLOT_0;
+ static bool oled_ok = false;
+ static bool auto_boot_cancelled = false;
+@@ -136,9 +159,9 @@ static void led_pulse(int on_ms, int off_ms) {
+ }
+ 
+ // LED indicator: in normal (LED-only) operation, blinks the CURRENT
+-// selection — 1 quick blink for MeshCore, 2 for Meshtastic — every ~2 s.
+-// During the brief setup window or in OLED mode it falls back to phase
+-// counting so we still get diagnostics.
++// selection — slot number N gets N quick blinks — every ~2 s. During the
++// brief setup window or in OLED mode it falls back to phase counting so we
++// still get diagnostics.
+ extern volatile int g_phase;
+ extern volatile bool oled_ok_for_led;
+ static volatile int g_selection_for_led = 0;  // 0=MeshCore, 1=Meshtastic
+@@ -186,18 +209,16 @@ static void draw_serial(int countdown_ms) {
+     int sec = (countdown_ms + 999) / 1000;
+     snprintf(tail, sizeof(tail), "auto in %ds", sec);
+   }
++  Serial.print(F("[selector] "));
++  for (int i = 0; i < N_SLOTS; i++) {
++    Serial.printf("%s%s   ", current == i ? "> " : "  ",
++                  slot_name((Slot)i));
++  }
+ #ifdef MDB_HAS_NETOTA_MENU
+-  Serial.printf("[selector] %s%s   %s%s   %sNet flash   %s\n",
+-    (int)current == SLOT_0 ? "> " : "  ", slot_name(SLOT_0),
+-    (int)current == SLOT_1 ? "> " : "  ", slot_name(SLOT_1),
+-    (int)current == ITEM_NETOTA ? "> " : "  ",
+-    tail);
+-#else
+-  Serial.printf("[selector] %s%s   %s%s   %s\n",
+-    current == SLOT_0 ? "> " : "  ", slot_name(SLOT_0),
+-    current == SLOT_1 ? "> " : "  ", slot_name(SLOT_1),
+-    tail);
++  Serial.printf("%sNet flash   ", current == ITEM_NETOTA ? "> " : "  ");
+ #endif
++  Serial.printf("%sPower Off   %s\n",
++                current == ITEM_POWEROFF ? "> " : "  ", tail);
+ }
+ 
+ // ── Layout (128x64) ──
+@@ -247,6 +268,7 @@ static void draw_menu_row(int idx, int y) {
+ #ifdef MDB_HAS_NETOTA_MENU
+     (idx == ITEM_NETOTA) ? "Net flash..." :
+ #endif
++    (idx == ITEM_POWEROFF) ? "Power Off" :
+     slot_name((Slot)idx);
+   mdb_oled::text(16, y + (ROW_H - char_h) / 2, label, size, !sel);
+ }
+@@ -648,9 +670,10 @@ void loop() {
+ #ifdef MDB_HAS_NETOTA_MENU
+           Serial.printf("[selector] cycled to %s\n",
+                         current == ITEM_NETOTA ? "Net flash..."
+-                                               : slot_name((Slot)current));
++                                               : (current == ITEM_POWEROFF ? "Power Off" : slot_name((Slot)current)));
+ #else
+-          Serial.printf("[selector] cycled to %s\n", slot_name((Slot)current));
++          Serial.printf("[selector] cycled to %s\n",
++                        current == ITEM_POWEROFF ? "Power Off" : slot_name((Slot)current));
+ #endif
+           draw_menu(0);
+         }
+@@ -677,6 +700,29 @@ void loop() {
+         return;
+       }
+ #endif
++      if (current == ITEM_POWEROFF) {
++        if (oled_ok) {
++          mdb_oled::clear();
++          draw_header();
++          mdb_oled::text(12, 30, "Powering off...", 1, true);
++          mdb_oled::show(MDB_OLED_ADDR);
++        }
++        while (digitalRead(MDB_PIN_BUTTON) == LOW) delay(10);
++        delay(400);
++        if (oled_ok) {
++          mdb_oled::clear();
++          mdb_oled::show(MDB_OLED_ADDR);
++        }
++#ifdef MDB_PIN_VEXT_EN
++        digitalWrite(MDB_PIN_VEXT_EN, MDB_PIN_VEXT_ACTIVE == LOW ? HIGH : LOW);
++#endif
++#ifdef MDB_PIN_LED
++        digitalWrite(MDB_PIN_LED, LOW);
++#endif
++        esp_sleep_enable_ext0_wakeup((gpio_num_t)MDB_PIN_BUTTON, 0);
++        esp_deep_sleep_start();
++        return;
++      }
+       boot_into((Slot)current);
+       return;
+     }
+@@ -714,6 +760,7 @@ void loop() {
+ #ifdef MDB_HAS_NETOTA_MENU
+       (current == ITEM_NETOTA) ? "Net flash..." :
+ #endif
++      (current == ITEM_POWEROFF) ? "Power Off" :
+       slot_name((Slot)current);
+     Serial.printf("[selector] alive sel=%s oled=%d phase=%d cancel=%d  live_probe(0x%02x)=%u\n",
+                   sel_name, (int)oled_ok, g_phase,
+diff --git a/slots.json b/slots.json
+index 11d744b..1451333 100644
+--- a/slots.json
++++ b/slots.json
+@@ -1,5 +1,5 @@
+ {
+-  "_doc": "Per-board slot assignments. Each board has exactly 2 slots: index 0 → ota_0, index 1 → ota_1. 'name' is the OLED label and the --only key in flash_all.py. 'build' tells flash_all.py how to find the default firmware binary; override at flash time with --slot0 <path> / --slot1 <path>. Edit this file to swap firmwares between slots, rename, or point at custom builds — then rebuild and re-flash the selector for the new labels to appear.",
++  "_doc": "Per-board slot assignments. Boards have 2 slots by default; Heltec V3 has 3. Slots map in order to ota_0, ota_1, ota_2. 'name' is the OLED label and the --only key in flash_all.py. 'build' tells flash_all.py how to find the default firmware binary; override at flash time with --slot0 <path> / --slot1 <path> / --slot2 <path>. Edit this file to swap firmwares between slots, rename, or point at custom builds — then rebuild and re-flash the selector for the new labels to appear.",
+ 
+   "heltec_v4": [
+     {
+@@ -12,6 +12,21 @@
+     }
+   ],
+ 
++  "heltec_v3": [
++    {
++      "name": "Meshtastic",
++      "build": {"kind": "meshtastic", "env": "heltec-v3-dualboot"}
++    },
++    {
++      "name": "RNode",
++      "build": {"kind": "literal", "path": "C:/Users/ostap/.gemini/antigravity/scratch/RNode_Firmware/.pio/build/heltec_v3_dualboot/firmware.bin"}
++    },
++    {
++      "name": "MeshCore",
++      "build": {"kind": "meshcore", "env": "Heltec_v3_companion_radio_ble_dualboot"}
++    }
++  ],
++
+   "t_beam_supreme": [
+     {
+       "name": "Official",
+diff --git a/tests/test_flash_all.py b/tests/test_flash_all.py
+index b178fe4..158f06f 100644
+--- a/tests/test_flash_all.py
++++ b/tests/test_flash_all.py
+@@ -26,6 +26,7 @@ def _load_flash_all():
+ # Each board's full partition CSV (the one flashed at 0x8000, with factory).
+ BOARD_TO_FULL_CSV = {
+     "heltec_v4":      "partitions.csv",
++    "heltec_v3":      "partitions_heltec_v3_8MB.csv",
+     "t_beam_supreme": "partitions_8MB.csv",
+ }
+ 
+@@ -130,16 +131,16 @@ def test_slot_path_overrides_default():
+ 
+ 
+ def test_slots_json_round_trip():
+-    """slots.json must define exactly 2 slots for every board flash_all knows
+-    about, so the generic --only handling has names for both."""
++    """slots.json must define every app slot flash_all knows about."""
+     import json as _json
+     cfg = _json.loads((REPO / "slots.json").read_text())
+     mod = _load_flash_all()
+     for board in mod.BOARDS:
+         assert board in cfg, f"slots.json missing board {board!r}"
+         slots = cfg[board]
+-        assert isinstance(slots, list) and len(slots) == 2, (
+-            f"slots.json[{board!r}] must be a list of 2 slots, got {slots!r}"
++        expected_len = 3 if board == "heltec_v3" else 2
++        assert isinstance(slots, list) and len(slots) == expected_len, (
++            f"slots.json[{board!r}] must be a list of {expected_len} slots, got {slots!r}"
+         )
+         for i, s in enumerate(slots):
+             assert "name" in s, f"slots.json[{board!r}][{i}]: missing 'name'"
+@@ -148,6 +149,30 @@ def test_slots_json_round_trip():
+             )
+ 
+ 
++def test_heltec_v3_triple_boot_offsets_and_meshcore():
++    """Heltec V3's third app slot and selector label match its 8 MB layout."""
++    parts = {p.name: p for p in parse(REPO / "partitions_heltec_v3_8MB.csv")}
++    cfg_mod = _load_flash_all()
++    cfg = cfg_mod.BOARDS["heltec_v3"]
++    assert cfg["offsets"]["ota_2"] == parts["ota_2"].offset
++    assert cfg["slot_size"]["ota_2"] == parts["ota_2"].size
++    assert parts["ota_2"].offset + parts["ota_2"].size == parts["spiffs"].offset
++
++    fake = "/tmp/mesh-dualboot-test-meshcore.bin"
++    Path(fake).write_bytes(b"\x00" * 1024)
++    try:
++        out = subprocess.run(
++            [sys.executable, str(SCRIPT), "--board", "heltec_v3",
++             "--port", "/dev/null", "--only", "MeshCore",
++             "--slot2", fake, "--dry-run"],
++            capture_output=True, text=True, check=True,
++        ).stdout
++        assert f"0x{parts['ota_2'].offset:x}" in out
++        assert fake in out
++    finally:
++        Path(fake).unlink(missing_ok=True)
++
++
+ def test_dry_run_t_beam_uses_correct_offsets():
+     out = subprocess.run(
+         [sys.executable, str(SCRIPT),
+diff --git a/tests/test_partitions.py b/tests/test_partitions.py
+index 2af08f3..5260aef 100644
+--- a/tests/test_partitions.py
++++ b/tests/test_partitions.py
+@@ -54,6 +54,20 @@ def test_partition_pairs_are_well_formed():
+     assert not failures, "\n".join(failures)
+ 
+ 
++def test_heltec_v3_triple_boot_partition_pair_is_well_formed():
++    failures = _check(
++        "partitions_heltec_v3_8MB.csv",
++        "partitions_app_heltec_v3_8MB.csv",
++        8 * 1024 * 1024,
++    )
++    assert not failures, "\n".join(failures)
++    parts = {p.name: p for p in parse(REPO / "partitions_heltec_v3_8MB.csv")}
++    for name in ("ota_0", "ota_1", "ota_2"):
++        assert name in parts
++    assert parts["ota_2"].subtype == "ota_2"
++    assert "mc_spiffs" in parts
++
++
+ def test_app_slots_have_room_for_known_firmware_sizes():
+     """Each ota slot must fit a current build plus a per-layout headroom.
+     Catches the bug where someone shrinks ota_0/ota_1 below what either

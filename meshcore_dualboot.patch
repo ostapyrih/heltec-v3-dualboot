@@ -1,0 +1,143 @@
+diff --git a/examples/companion_radio/DataStore.cpp b/examples/companion_radio/DataStore.cpp
+index 06c56a7..495069b 100644
+--- a/examples/companion_radio/DataStore.cpp
++++ b/examples/companion_radio/DataStore.cpp
+@@ -174,8 +174,13 @@ bool DataStore::formatFileSystem() {
+   return LittleFS.format();
+ #elif defined(ESP32)
+   bool fs_success = ((fs::SPIFFSFS *)_fs)->format();
++#ifdef MC_SPIFFS_LABEL
++  // Shared dualboot NVS may hold another firmware's settings.
++  return fs_success;
++#else
+   esp_err_t nvs_err = nvs_flash_erase(); // no need to reinit, will be done by reboot
+   return fs_success && (nvs_err == ESP_OK);
++#endif
+ #else
+   #error "need to implement format()"
+ #endif
+diff --git a/examples/companion_radio/main.cpp b/examples/companion_radio/main.cpp
+index 57a33c1..b1a0557 100644
+--- a/examples/companion_radio/main.cpp
++++ b/examples/companion_radio/main.cpp
+@@ -2,6 +2,10 @@
+ #include <Mesh.h>
+ #include "MyMesh.h"
+ 
++#ifdef MDB_DUALBOOT
++  #include "helpers/esp32/MeshDualbootHook.h"
++#endif
++
+ #if defined(ENABLE_WIFI_INTERFACE) && defined(ENABLE_ESP_MDNS)
+ #define HAS_ESP_MDNS
+ #include <ESPmDNS.h>
+@@ -138,6 +142,11 @@ static void loopDuringDisplayRefresh();
+ 
+ void setup() {
+   Serial.begin(115200);
++
++#ifdef MDB_DUALBOOT
++  mdb::check_return_to_selector();
++#endif
++
+   board.begin();
+ 
+ #ifdef HAS_EXTERNAL_WATCHDOG
+@@ -182,7 +191,11 @@ void setup() {
+   store.begin();
+   the_mesh.begin();
+ #elif defined(ESP32)
++#ifdef MC_SPIFFS_LABEL
++  SPIFFS.begin(true, "/spiffs", 10, MC_SPIFFS_LABEL);
++#else
+   SPIFFS.begin(true);
++#endif
+   store.begin();
+   the_mesh.begin();
+ #else
+diff --git a/src/helpers/esp32/MeshDualbootHook.h b/src/helpers/esp32/MeshDualbootHook.h
+new file mode 100644
+index 0000000..6efd8ac
+--- /dev/null
++++ b/src/helpers/esp32/MeshDualbootHook.h
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Cooperative return-to-selector hook for mesh-dualboot on ESP32-S3.
++// Include in firmware setup() via mdb::check_return_to_selector().
++
++#pragma once
++
++#include <Arduino.h>
++#include <esp_ota_ops.h>
++#include <esp_partition.h>
++#include <esp_system.h>
++
++#ifndef MDB_HOOK_PIN_BUTTON
++#define MDB_HOOK_PIN_BUTTON 0
++#endif
++
++#ifndef MDB_HOOK_STARTUP_WINDOW_MS
++#define MDB_HOOK_STARTUP_WINDOW_MS 1500
++#endif
++
++#ifndef MDB_HOOK_HOLD_MS
++#define MDB_HOOK_HOLD_MS 900
++#endif
++
++namespace mdb {
++
++inline void return_to_selector() {
++  const esp_partition_t* factory = esp_partition_find_first(
++      ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, nullptr);
++  if (factory != nullptr) {
++    esp_ota_set_boot_partition(factory);
++    delay(50);
++    esp_restart();
++  }
++}
++
++inline void check_return_to_selector() {
++  pinMode(MDB_HOOK_PIN_BUTTON, INPUT_PULLUP);
++  // Wait up to MDB_HOOK_STARTUP_WINDOW_MS after boot for user to press & hold PRG
++  // (pressing PRG *before* RST enters ROM download mode on GPIO0).
++  unsigned long win_start = millis();
++  unsigned long hold_start = 0;
++  while (millis() - win_start < MDB_HOOK_STARTUP_WINDOW_MS || hold_start != 0) {
++    if (digitalRead(MDB_HOOK_PIN_BUTTON) == LOW) {
++      if (hold_start == 0) {
++        hold_start = millis();
++      } else if (millis() - hold_start >= MDB_HOOK_HOLD_MS) {
++        return_to_selector();
++      }
++    } else {
++      hold_start = 0;
++      if (millis() - win_start >= MDB_HOOK_STARTUP_WINDOW_MS) {
++        break;
++      }
++    }
++    delay(20);
++  }
++}
++
++// Kept as no-op for caller compatibility; runtime PRG stays free for RNode (BLE pairing at 5s).
++inline void clear_double_reset_arm() {}
++
++}  // namespace mdb
+diff --git a/variants/heltec_v3/platformio.ini b/variants/heltec_v3/platformio.ini
+index bb10648..f9db4a0 100644
+--- a/variants/heltec_v3/platformio.ini
++++ b/variants/heltec_v3/platformio.ini
+@@ -401,3 +401,13 @@ lib_deps =
+ extends = Heltec_lora32_v3
+ build_src_filter = ${Heltec_lora32_v3.build_src_filter}
+   +<../examples/kiss_modem/>
++
++
++[env:Heltec_v3_companion_radio_ble_dualboot]
++extends = env:Heltec_v3_companion_radio_ble
++board_build.partitions = partitions_app_heltec_v3_8MB.csv
++build_flags =
++  ${env:Heltec_v3_companion_radio_ble.build_flags}
++  -D MDB_DUALBOOT=1
++  -D MC_SPIFFS_LABEL=\"mc_spiffs\"
++  -D BLE_NAME_PREFIX=\"MC_\"

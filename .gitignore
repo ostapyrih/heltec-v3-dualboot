@@ -1,0 +1,8 @@
+.DS_Store
+_claude_memory/
+# Вихідні коди підпроєктів не комітяться — їхні зміни лежать у patches/
+dualboot/
+meshtastic_official/
+RNode_Firmware/
+.pio/
+__pycache__/

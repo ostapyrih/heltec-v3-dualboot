@@ -1,0 +1,224 @@
+diff --git a/Boards.h b/Boards.h
+index c059cd6..655a74f 100644
+--- a/Boards.h
++++ b/Boards.h
+@@ -166,7 +166,13 @@
+   #define HAS_LORA_PA false
+   #define HAS_LORA_LNA false
+   #define PIN_DISP_SLEEP -1
+-  #define VALIDATE_FIRMWARE true
++  #ifdef MDB_DUALBOOT
++    // Self-built dualboot image: the stored target hash would go stale on
++    // every rebuild/reflash and leave the device stuck in "firmware corrupt".
++    #define VALIDATE_FIRMWARE false
++  #else
++    #define VALIDATE_FIRMWARE true
++  #endif
+ 
+   #if defined(ENABLE_TCXO)
+       #define HAS_TCXO true
+@@ -355,7 +361,13 @@
+       #define HAS_BLUETOOTH false
+       #define HAS_BLE true
+       #define HAS_PMU true
+-      #define HAS_CONSOLE true
++      #ifdef MDB_DUALBOOT
++        // Console mode calls SPIFFS.begin(true), which would format the
++        // shared "spiffs" partition holding Meshtastic's LittleFS config.
++        #define HAS_CONSOLE false
++      #else
++        #define HAS_CONSOLE true
++      #endif
+       #define HAS_EEPROM true
+       #define HAS_INPUT true
+       #define HAS_SLEEP true
+diff --git a/RNodeNvsEeprom.h b/RNodeNvsEeprom.h
+new file mode 100644
+index 0000000..b1fc3fa
+--- /dev/null
++++ b/RNodeNvsEeprom.h
+@@ -0,0 +1,88 @@
++// Drop-in EEPROM replacement backed by the dedicated "nvs_rnode" partition
++// using direct esp_partition_* flash access (1 sector = 4096 bytes), matching
++// the pattern used by official-mesh/dualboot's mdb_pref.cpp for nvs_sel.
++#pragma once
++
++#include <Arduino.h>
++#include <esp_partition.h>
++#include <cstring>
++
++#ifndef RNODE_NVS_PARTITION
++#define RNODE_NVS_PARTITION "nvs_rnode"
++#endif
++
++class RNodeNvsEepromClass {
++ public:
++  bool begin(size_t size) {
++    if (_data != nullptr) {
++      delete[] _data;
++      _data = nullptr;
++    }
++    _size = size;
++    _data = new uint8_t[_size];
++    memset(_data, 0xFF, _size);
++    _dirty = false;
++
++    _part = esp_partition_find_first(
++        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, RNODE_NVS_PARTITION);
++    if (_part == nullptr || _size > _part->size) {
++      return false;
++    }
++    return esp_partition_read(_part, 0, _data, _size) == ESP_OK;
++  }
++
++  uint8_t read(int address) const {
++    if (_data == nullptr || address < 0 || static_cast<size_t>(address) >= _size) {
++      return 0xFF;
++    }
++    return _data[address];
++  }
++
++  void write(int address, uint8_t value) {
++    if (_data == nullptr || address < 0 || static_cast<size_t>(address) >= _size) {
++      return;
++    }
++    if (_data[address] != value) {
++      _data[address] = value;
++      _dirty = true;
++    }
++  }
++
++  bool commit() {
++    if (_data == nullptr || _part == nullptr || !_dirty) {
++      Serial.printf("[RNODE_EEP] skip commit data=%p part=%p dirty=%d\r\n", _data, _part, _dirty);
++      return true;
++    }
++    // Round erase size up to 4 KB flash sector boundary (4096 bytes).
++    size_t erase_len = ((_size + 4095) / 4096) * 4096;
++    esp_err_t e1 = esp_partition_erase_range(_part, 0, erase_len);
++    if (e1 != ESP_OK) {
++      Serial.printf("[RNODE_EEP] erase err=0x%x\r\n", e1);
++      return false;
++    }
++    esp_err_t e2 = esp_partition_write(_part, 0, _data, _size);
++    if (e2 != ESP_OK) {
++      Serial.printf("[RNODE_EEP] write err=0x%x\r\n", e2);
++      return false;
++    }
++    _dirty = false;
++    return true;
++  }
++
++  void end() {
++    commit();
++    delete[] _data;
++    _data = nullptr;
++    _size = 0;
++    _dirty = false;
++  }
++
++ private:
++  const esp_partition_t* _part = nullptr;
++  uint8_t* _data = nullptr;
++  size_t _size = 0;
++  bool _dirty = false;
++};
++
++static RNodeNvsEepromClass RNodeEEPROM;
++#define EEPROM RNodeEEPROM
+diff --git a/RNode_Firmware.ino b/RNode_Firmware.ino
+index 5649206..2b50280 100644
+--- a/RNode_Firmware.ino
++++ b/RNode_Firmware.ino
+@@ -16,6 +16,12 @@
+ #include <Arduino.h>
+ #include <SPI.h>
+ #include "Utilities.h"
++#ifdef MDB_DUALBOOT
++  #include "MeshDualbootHook.h"
++#endif
++#ifdef RNODE_BLE_MAC_OFFSET
++  #include <esp_mac.h>
++#endif
+ 
+ FIFOBuffer serialFIFO;
+ uint8_t serialBuffer[CONFIG_UART_BUFFER_SIZE+1];
+@@ -58,8 +64,20 @@ char sbuf[128];
+   bool packet_ready = false;
+ #endif
+ 
++void update_csma_parameters();
++
+ void setup() {
++  #ifdef MDB_DUALBOOT
++    mdb::check_return_to_selector();
++  #endif
+   #if MCU_VARIANT == MCU_ESP32
++    #ifdef RNODE_BLE_MAC_OFFSET
++      uint8_t base_mac[6];
++      if (esp_efuse_mac_get_default(base_mac) == ESP_OK) {
++        base_mac[5] = static_cast<uint8_t>(base_mac[5] + RNODE_BLE_MAC_OFFSET);
++        esp_base_mac_addr_set(base_mac);
++      }
++    #endif
+     boot_seq();
+     EEPROM.begin(EEPROM_SIZE);
+     Serial.setRxBufferSize(CONFIG_UART_BUFFER_SIZE);
+@@ -1654,6 +1672,9 @@ void tx_queue_handler() {
+ void work_while_waiting() { loop(); }
+ 
+ void loop() {
++  #ifdef MDB_DUALBOOT
++    mdb::clear_double_reset_arm();
++  #endif
+   if (radio_online) {
+     #if MCU_VARIANT == MCU_ESP32
+       modem_packet_t *modem_packet = NULL;
+diff --git a/Utilities.h b/Utilities.h
+index f6fbac2..a4d479c 100644
+--- a/Utilities.h
++++ b/Utilities.h
+@@ -16,7 +16,11 @@
+ #include "Config.h"
+ 
+ #if HAS_EEPROM
++  #ifdef RNODE_NVS_PARTITION
++    #include "RNodeNvsEeprom.h"
++  #else
+     #include <EEPROM.h>
++  #endif
+ #elif PLATFORM == PLATFORM_NRF52
+ 		#include <hal/nrf_rng.h>
+     #include <Adafruit_LittleFS.h>
+diff --git a/platformio.ini b/platformio.ini
+new file mode 100644
+index 0000000..eea282f
+--- /dev/null
++++ b/platformio.ini
+@@ -0,0 +1,26 @@
++[platformio]
++src_dir = .
++default_envs = heltec_v3_dualboot
++
++[env:heltec_v3_dualboot]
++platform = espressif32@6.11.0
++board = heltec_wifi_lora_32_V3
++framework = arduino
++board_build.flash_mode = dio
++board_build.partitions = ../dualboot/partitions_app_heltec_v3_8MB.csv
++monitor_speed = 115200
++build_src_filter = +<*> -<Console/> -<Documentation/> -<Python Module/> -<Release/> -<Builds/> -<.github/>
++build_flags =
++  -D BOARD_MODEL=0x3A
++  -D MDB_DUALBOOT=1
++  -D RNODE_NVS_PARTITION=\"nvs_rnode\"
++  -D RNODE_BLE_MAC_OFFSET=1
++  -I ../dualboot
++lib_deps =
++  adafruit/Adafruit GFX Library@^1.11.9
++  adafruit/Adafruit SSD1306@^2.5.9
++  adafruit/Adafruit SH110X@^2.1.10
++  adafruit/Adafruit ST7735 and ST7789 Library@^1.10.3
++  adafruit/Adafruit NeoPixel@^1.12.0
++  lewisxhe/XPowersLib@^0.2.7
++  rweather/Crypto@^0.4.0
