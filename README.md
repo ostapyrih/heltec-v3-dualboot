@@ -1,8 +1,8 @@
-# Heltec V3 Tripleboot — Meshtastic + RNode + MeshCore
+# Heltec V3 Multiboot
 
 [🇺🇦 Українською](README.uk.md)
 
-Three LoRa mesh firmwares on one **Heltec WiFi LoRa 32 V3** (ESP32-S3, 8 MB flash):
+A boot menu for **Heltec WiFi LoRa 32 V3** (ESP32-S3, 8 MB flash) that holds several LoRa mesh firmwares side by side. Currently:
 
 - **[Meshtastic](https://meshtastic.org)** `2.7.26`
 - **[RNode](https://github.com/markqvist/RNode_Firmware)** `1.86` for [Reticulum](https://reticulum.network)
@@ -12,7 +12,7 @@ On power-up a small boot menu lets you pick which one runs. Each firmware keeps 
 
 ## ⚡ Flash from the browser
 
-**👉 [ostapyrih.github.io/heltec-v3-dualboot](https://ostapyrih.github.io/heltec-v3-dualboot/)**
+**👉 [ostapyrih.github.io/heltec-v3-multiboot](https://ostapyrih.github.io/heltec-v3-multiboot/)**
 
 Chrome or Edge on a computer, a USB data cable, one click. The page also provisions RNode for you (see [below](#rnode-provisioning)).
 
@@ -36,7 +36,7 @@ A stock RNode needs two more steps after flashing: provisioning the EEPROM (`rno
 
 In this build RNode stores its EEPROM as raw bytes in its own `nvs_rnode` partition, so both steps are done **while flashing**: the web flasher and the scripts generate the EEPROM (Heltec LoRa32 v3, your band, random serial, hash of the exact RNode image) and write it to `0x012000`. Nothing extra to run.
 
-- To re-provision an already flashed board: web flasher → “RNode provisioning only”, or `python3 dualboot_update.py provision-rnode <port> --band 868`. This resets RNode settings only.
+- To re-provision an already flashed board: web flasher → “RNode provisioning only”, or `python3 multiboot_update.py provision-rnode <port> --band 868`. This resets RNode settings only.
 - To check: pick RNode in the menu and run `rnodeconf <port> -i`.
 - The EEPROM isn't signed with a vendor key, so `rnodeconf` reports the device signature as unverified. That's expected for self-built RNodes and doesn't affect operation.
 
@@ -52,7 +52,7 @@ RNODE_BAND=433 ./flash_heltec_v3.sh           # 433 MHz board
 ```
 Windows: `.\flash_heltec_v3.ps1 -Port COM3` (add `-Band 433` for a 433 MHz board).
 
-This is a **full install**: it erases the whole flash first. To update firmwares without losing settings use the web flasher's “Update” mode or `dualboot_update.py flash` (see [UPDATE_MANAGER.md](UPDATE_MANAGER.md)).
+This is a **full install**: it erases the whole flash first. To update firmwares without losing settings use the web flasher's “Update” mode or `multiboot_update.py flash` (see [UPDATE_MANAGER.md](UPDATE_MANAGER.md)).
 
 ## Flash layout (8 MB, DIO)
 
@@ -78,18 +78,18 @@ Moving to this layout from any other firmware needs one full install (erase + fl
 
 | Firmware | Changes | Patch |
 |----------|---------|-------|
-| Boot menu | Heltec V3 support, 3 slots, Power Off item, 8 MB partition table | [`patches/dualboot.patch`](patches/dualboot.patch) |
+| Boot menu | Heltec V3 support, 3 slots, Power Off item, 8 MB partition table | [`patches/selector.patch`](patches/selector.patch) |
 | Meshtastic | Return-to-menu hook, `heltec-v3-dualboot` build env, DIO flash mode (QIO builds can't read their settings back under the DIO bootloader) | [`patches/meshtastic.patch`](patches/meshtastic.patch) |
 | RNode | EEPROM in `nvs_rnode`, BLE MAC +1, return-to-menu hook, console mode off (it would format Meshtastic's filesystem) | [`patches/rnode.patch`](patches/rnode.patch) |
-| MeshCore | Own `mc_spiffs` partition, keeps shared NVS on format, BLE MAC +2, `MC_` BLE name prefix, return-to-menu hook, DIO flash mode | [`meshcore_dualboot.patch`](meshcore_dualboot.patch) |
+| MeshCore | Own `mc_spiffs` partition, keeps shared NVS on format, BLE MAC +2, `MC_` BLE name prefix, return-to-menu hook, DIO flash mode | [`patches/meshcore.patch`](patches/meshcore.patch) |
 
 ## Building and updating
 
-Upstream projects don't publish builds for this layout, so [`dualboot_update.py`](dualboot_update.py) checks for new releases, fetches the source, applies the patches, builds with PlatformIO and flashes only the changed slots:
+Upstream projects don't publish builds for this layout, so [`multiboot_update.py`](multiboot_update.py) checks for new releases, fetches the source, applies the patches, builds with PlatformIO and flashes only the changed slots:
 
 ```sh
-python3 dualboot_update.py check
-python3 dualboot_update.py update --flash /dev/cu.usbserial-0001
+python3 multiboot_update.py check
+python3 multiboot_update.py update --flash /dev/cu.usbserial-0001
 ```
 Details in [UPDATE_MANAGER.md](UPDATE_MANAGER.md).
 
@@ -106,10 +106,10 @@ Upstream sources and the exact commits the patches apply to:
 
 ```
 bins/                 prebuilt images (paths and versions in versions.json)
-patches/, meshcore_dualboot.patch   our changes to each upstream project
+patches/              our changes to each upstream project
 site/                 web flasher (deployed to GitHub Pages by .github/workflows/pages.yml)
 tools/rnode_eeprom.py RNode EEPROM generator
-dualboot_update.py    build / update / flash tool
+multiboot_update.py    build / update / flash tool
 flash_heltec_v3.sh / .ps1   full install from the command line
 ```
 
@@ -122,3 +122,5 @@ This is an unofficial build. The images in `bins/` are built from:
 [official-mesh/dualboot](https://github.com/official-mesh/dualboot) (AGPL-3.0).
 The corresponding source is the upstream commit listed above plus the patch in this repository.
 The web flasher uses [esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0).
+
+The boot menu and slot switching are based on [official-mesh/dualboot](https://github.com/official-mesh/dualboot); that is where names like `MeshDualbootHook.h`, `MDB_DUALBOOT` and the `*_dualboot` build envs come from.

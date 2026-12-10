@@ -9,7 +9,7 @@
   },
   "meshcore": {
     "version": "1.19.0",
-    "bin": "bins/meshcore-1.19.0-heltec-v3-dualboot.bin"
+    "bin": "bins/meshcore-1.19.0.bin"
   },
   "selector": {
     "version": "be701a6b4cc95adcf2afd22ccd541fc3f9fb5784",

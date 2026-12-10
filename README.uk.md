@@ -1,8 +1,8 @@
-# Heltec V3 Tripleboot — Meshtastic + RNode + MeshCore
+# Heltec V3 Multiboot
 
 [🇬🇧 English](README.md)
 
-Три LoRa-mesh прошивки на одній **Heltec WiFi LoRa 32 V3** (ESP32-S3, 8 MB flash):
+Меню вибору прошивки для **Heltec WiFi LoRa 32 V3** (ESP32-S3, 8 MB flash), в якому поруч живуть кілька LoRa-mesh прошивок. Зараз це:
 
 - **[Meshtastic](https://meshtastic.org)** `2.7.26`
 - **[RNode](https://github.com/markqvist/RNode_Firmware)** `1.86` для [Reticulum](https://reticulum.network)
@@ -12,7 +12,7 @@
 
 ## ⚡ Прошити з браузера
 
-**👉 [ostapyrih.github.io/heltec-v3-dualboot](https://ostapyrih.github.io/heltec-v3-dualboot/)**
+**👉 [ostapyrih.github.io/heltec-v3-multiboot](https://ostapyrih.github.io/heltec-v3-multiboot/)**
 
 Потрібні Chrome або Edge на комп'ютері і USB-кабель з передачею даних, далі одна кнопка. Сторінка заодно провіжинить RNode ([деталі нижче](#провіжинінг-rnode)).
 
@@ -36,7 +36,7 @@
 
 У цій збірці RNode тримає EEPROM просто байтами у своєму розділі `nvs_rnode`, тож обидва кроки виконуються **під час прошивки**. Веб-прошивальник і скрипти генерують EEPROM (Heltec LoRa32 v3, твій діапазон, випадковий серійник, хеш саме цього образу RNode) і пишуть його в `0x012000`. Окремо нічого запускати не треба.
 
-- Перепровіжинити вже прошиту плату: веб-прошивальник → «Лише провіжинінг RNode», або `python3 dualboot_update.py provision-rnode <порт> --band 868`. Скидаються тільки налаштування RNode.
+- Перепровіжинити вже прошиту плату: веб-прошивальник → «Лише провіжинінг RNode», або `python3 multiboot_update.py provision-rnode <порт> --band 868`. Скидаються тільки налаштування RNode.
 - Перевірити: вибери RNode у меню і виконай `rnodeconf <порт> -i`.
 - EEPROM не підписаний ключем виробника, тому `rnodeconf` покаже підпис пристрою як неперевірений. Для самозібраних RNode це нормально і на роботу не впливає.
 
@@ -52,7 +52,7 @@ RNODE_BAND=433 ./flash_heltec_v3.sh           # плата на 433 МГц
 ```
 Windows: `.\flash_heltec_v3.ps1 -Port COM3` (для 433 МГц додай `-Band 433`).
 
-Це **повне встановлення**: спершу стирається вся flash. Щоб оновити прошивки без втрати налаштувань, вибери режим «Оновлення» у веб-прошивальнику або `dualboot_update.py flash` (див. [UPDATE_MANAGER.md](UPDATE_MANAGER.md)).
+Це **повне встановлення**: спершу стирається вся flash. Щоб оновити прошивки без втрати налаштувань, вибери режим «Оновлення» у веб-прошивальнику або `multiboot_update.py flash` (див. [UPDATE_MANAGER.md](UPDATE_MANAGER.md)).
 
 ## Карта розділів (8 MB, DIO)
 
@@ -78,18 +78,18 @@ Windows: `.\flash_heltec_v3.ps1 -Port COM3` (для 433 МГц додай `-Band
 
 | Прошивка | Зміни | Патч |
 |----------|-------|------|
-| Меню | Підтримка Heltec V3, 3 слоти, пункт Power Off, таблиця розділів на 8 MB | [`patches/dualboot.patch`](patches/dualboot.patch) |
+| Меню | Підтримка Heltec V3, 3 слоти, пункт Power Off, таблиця розділів на 8 MB | [`patches/selector.patch`](patches/selector.patch) |
 | Meshtastic | Хук повернення в меню, env `heltec-v3-dualboot`, режим флешу DIO (QIO-збірка під DIO-завантажувачем не може прочитати свої налаштування) | [`patches/meshtastic.patch`](patches/meshtastic.patch) |
 | RNode | EEPROM у `nvs_rnode`, BLE MAC +1, хук повернення в меню, вимкнений console mode (він форматував би файлову систему Meshtastic) | [`patches/rnode.patch`](patches/rnode.patch) |
-| MeshCore | Власний розділ `mc_spiffs`, не стирає спільний NVS при форматуванні, BLE MAC +2, префікс імені `MC_`, хук повернення в меню, режим флешу DIO | [`meshcore_dualboot.patch`](meshcore_dualboot.patch) |
+| MeshCore | Власний розділ `mc_spiffs`, не стирає спільний NVS при форматуванні, BLE MAC +2, префікс імені `MC_`, хук повернення в меню, режим флешу DIO | [`patches/meshcore.patch`](patches/meshcore.patch) |
 
 ## Збірка й оновлення
 
-Upstream-проєкти не публікують збірок під цю розкладку, тому [`dualboot_update.py`](dualboot_update.py) перевіряє нові релізи, качає код, накладає патчі, збирає через PlatformIO і прошиває тільки змінені слоти:
+Upstream-проєкти не публікують збірок під цю розкладку, тому [`multiboot_update.py`](multiboot_update.py) перевіряє нові релізи, качає код, накладає патчі, збирає через PlatformIO і прошиває тільки змінені слоти:
 
 ```sh
-python3 dualboot_update.py check
-python3 dualboot_update.py update --flash /dev/cu.usbserial-0001
+python3 multiboot_update.py check
+python3 multiboot_update.py update --flash /dev/cu.usbserial-0001
 ```
 Деталі в [UPDATE_MANAGER.md](UPDATE_MANAGER.md) (англійською).
 
@@ -102,3 +102,5 @@ python3 dualboot_update.py update --flash /dev/cu.usbserial-0001
 [official-mesh/dualboot](https://github.com/official-mesh/dualboot) (AGPL-3.0).
 Відповідний вихідний код — це upstream-коміт з таблиці в [README.md](README.md#building-and-updating) плюс патч із цього репозиторію.
 Веб-прошивальник використовує [esptool-js](https://github.com/espressif/esptool-js) (Apache-2.0).
+
+Меню і перемикання слотів зроблені на основі [official-mesh/dualboot](https://github.com/official-mesh/dualboot). Звідти ж і назви `MeshDualbootHook.h`, `MDB_DUALBOOT` та env `*_dualboot`.

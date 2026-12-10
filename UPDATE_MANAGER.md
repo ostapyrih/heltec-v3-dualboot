@@ -1,6 +1,6 @@
-# Updating firmwares (`dualboot_update.py`)
+# Updating firmwares (`multiboot_update.py`)
 
-Upstream projects don't publish dualboot builds for this partition layout, so the script
+Upstream projects don't publish builds for this partition layout, so the script
 **builds new versions itself** from source with our patches:
 
 1. checks GitHub for a new release;
@@ -12,15 +12,15 @@ Upstream projects don't publish dualboot builds for this partition layout, so th
 
 ## Commands
 ```sh
-python3 dualboot_update.py check                  # what has a new release
-python3 dualboot_update.py check --beta           # include Meshtastic beta releases (2.8.x)
-python3 dualboot_update.py update                 # build everything that changed
-python3 dualboot_update.py update meshtastic rnode
-python3 dualboot_update.py update --flash /dev/cu.usbserial-0001   # build and flash right away
-python3 dualboot_update.py flash /dev/cu.usbserial-0001 meshcore   # flash a slot from bins/
-python3 dualboot_update.py provision-rnode /dev/cu.usbserial-0001 --band 868   # RNode EEPROM
+python3 multiboot_update.py check                  # what has a new release
+python3 multiboot_update.py check --beta           # include Meshtastic beta releases (2.8.x)
+python3 multiboot_update.py update                 # build everything that changed
+python3 multiboot_update.py update meshtastic rnode
+python3 multiboot_update.py update --flash /dev/cu.usbserial-0001   # build and flash right away
+python3 multiboot_update.py flash /dev/cu.usbserial-0001 meshcore   # flash a slot from bins/
+python3 multiboot_update.py provision-rnode /dev/cu.usbserial-0001 --band 868   # RNode EEPROM
 ```
-On Windows use the wrapper: `.\dualboot_update.ps1 check`, `.\dualboot_update.ps1 update --flash COM3`.
+On Windows use the wrapper: `.\multiboot_update.ps1 check`, `.\multiboot_update.ps1 update --flash COM3`.
 
 Commit the result so other machines (and the web flasher) get the same images:
 ```sh
@@ -31,10 +31,10 @@ Pushing changes to `bins/` or `versions.json` redeploys the web flasher automati
 ## Version sources
 | Component | Upstream | What counts as a new version | Patch | Slot |
 |-----------|----------|------------------------------|-------|------|
-| Selector | `official-mesh/dualboot` | new commit on branch `rc4` | `patches/dualboot.patch` | `factory` `0x020000` |
+| Selector | `official-mesh/dualboot` | new commit on branch `rc4` | `patches/selector.patch` | `factory` `0x020000` |
 | Meshtastic | `meshtastic/firmware` | stable release `vX.Y.Z.hash` (with `--beta` also betas) | `patches/meshtastic.patch` | `ota_0` `0x080000` |
 | RNode | `markqvist/RNode_Firmware` | release `X.YY` | `patches/rnode.patch` | `ota_1` `0x290000` |
-| MeshCore | `meshcore-dev/MeshCore` | release `companion-vX.Y.Z` | `meshcore_dualboot.patch` | `ota_2` `0x4A0000` |
+| MeshCore | `meshcore-dev/MeshCore` | release `companion-vX.Y.Z` | `patches/meshcore.patch` | `ota_2` `0x4A0000` |
 
 Meshtastic, RNode and MeshCore take the `MeshDualbootHook.h` hook and the partition table from `.build/dualboot`.
 The script prepares it automatically from the selector commit recorded in `versions.json`.
@@ -55,7 +55,7 @@ Upstream changed exactly the lines we modify. The script stops that component an
 cd .build/<name>          # new version's source with the patch partly applied
 # resolve the conflicts by hand, check: pio run -e <env>
 git add -A && git diff --cached HEAD > ../../patches/<name>.patch
-python3 dualboot_update.py update <name>
+python3 multiboot_update.py update <name>
 ```
 
 ## Meshtastic beta

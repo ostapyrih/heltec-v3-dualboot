@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Повна прошивка Heltec V3 Tripleboot (macOS / Linux).
+# Повна прошивка Heltec V3 Multiboot (macOS / Linux).
 # Використання: ./flash_heltec_v3.sh [порт] [baud]
 #   RNODE_BAND=433 ./flash_heltec_v3.sh   — для 433 МГц плати (за замовчуванням 868/915)
 # Потрібен esptool: pip install esptool
@@ -20,7 +20,7 @@ if command -v esptool.py >/dev/null 2>&1; then ESPTOOL=esptool.py
 elif command -v esptool >/dev/null 2>&1; then ESPTOOL=esptool
 else ESPTOOL="python3 -m esptool"; fi
 
-# Шляхи до bin беруться з versions.json (його оновлює dualboot_update.py)
+# Шляхи до bin беруться з versions.json (його оновлює multiboot_update.py)
 bin() { python3 -c "import json,sys; print(json.load(open('versions.json'))[sys.argv[1]]['bin'])" "$1"; }
 SELECTOR=$(bin selector); MESHTASTIC=$(bin meshtastic); RNODE=$(bin rnode); MESHCORE=$(bin meshcore)
 

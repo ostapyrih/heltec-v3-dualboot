@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Heltec V3 Tripleboot: оновлення прошивок.
+Heltec V3 Multiboot: оновлення прошивок.
 
-Upstream не публікує dualboot-збірок, тому для кожного оновлення скрипт:
+Upstream не публікує збірок під цю розкладку розділів, тому для кожного оновлення скрипт:
   1. дивиться на GitHub, чи вийшла нова версія;
   2. викачує потрібний тег у .build/<назва>;
   3. накладає наш патч (повернення в селектор, таблиця розділів тощо);
@@ -11,13 +11,13 @@ Upstream не публікує dualboot-збірок, тому для кожно
   6. (за бажанням) прошиває тільки оновлені слоти.
 
 Приклади:
-  python3 dualboot_update.py check
-  python3 dualboot_update.py check --beta
-  python3 dualboot_update.py update
-  python3 dualboot_update.py update meshtastic --beta
-  python3 dualboot_update.py update --flash /dev/cu.usbserial-0001
-  python3 dualboot_update.py flash /dev/cu.usbserial-0001 rnode
-  python3 dualboot_update.py provision-rnode /dev/cu.usbserial-0001 --band 868
+  python3 multiboot_update.py check
+  python3 multiboot_update.py check --beta
+  python3 multiboot_update.py update
+  python3 multiboot_update.py update meshtastic --beta
+  python3 multiboot_update.py update --flash /dev/cu.usbserial-0001
+  python3 multiboot_update.py flash /dev/cu.usbserial-0001 rnode
+  python3 multiboot_update.py provision-rnode /dev/cu.usbserial-0001 --band 868
 """
 
 from __future__ import annotations
@@ -40,15 +40,15 @@ VERSIONS = ROOT / "versions.json"
 DUALBOOT_REPO = "official-mesh/dualboot"
 DUALBOOT_BRANCH = "rc4"
 
-# Порядок важливий: selector (= репо dualboot) готується першим,
-# бо інші прошивки беруть з ../dualboot хук і таблицю розділів.
+# Порядок важливий: selector (база — official-mesh/dualboot) готується першим,
+# бо інші прошивки беруть з ../dualboot хук і таблицю розділів (шлях зашитий у їхні platformio.ini).
 COMPONENTS = {
     "selector": {
-        "title": "Selector (mesh-dualboot)",
+        "title": "Selector (меню)",
         "repo": DUALBOOT_REPO,
         "branch": DUALBOOT_BRANCH,
         "workdir": "dualboot",
-        "patch": "patches/dualboot.patch",
+        "patch": "patches/selector.patch",
         "exclude": ["selector/lib/ed25519"],
         "subdir": "selector",
         "env": "heltec_v3",
@@ -86,12 +86,12 @@ COMPONENTS = {
         "repo": "meshcore-dev/MeshCore",
         "tag": r"^companion-v(\d+\.\d+\.\d+)$",
         "workdir": "meshcore",
-        "patch": "meshcore_dualboot.patch",
+        "patch": "patches/meshcore.patch",
         "copy": {"partitions_app_heltec_v3_8MB.csv": "../dualboot/partitions_app_heltec_v3_8MB.csv"},
         "env": "Heltec_v3_companion_radio_ble_dualboot",
         "offset": 0x4A0000,
         "size": 0x210000,
-        "bin": "meshcore-{version}-heltec-v3-dualboot.bin",
+        "bin": "meshcore-{version}.bin",
     },
 }
 ORDER = list(COMPONENTS)
@@ -125,7 +125,7 @@ def must(cmd: list[str], cwd: Path, quiet: bool = False) -> subprocess.Completed
 def gh_get(path: str):
     req = urllib.request.Request(f"https://api.github.com/{path}",
                                  headers={"Accept": "application/vnd.github+json",
-                                          "User-Agent": "heltec-v3-dualboot-updater"})
+                                          "User-Agent": "heltec-v3-multiboot-updater"})
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
@@ -407,7 +407,7 @@ def pick(raw: list[str]) -> list[str]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Оновлення прошивок Heltec V3 Tripleboot",
+    ap = argparse.ArgumentParser(description="Оновлення прошивок Heltec V3 Multiboot",
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__.split("Приклади:")[1])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -442,7 +442,7 @@ def main() -> int:
         if a.cmd == "check":
             found = check(names, a.beta)
             if found:
-                say(f"\nЗібрати: python3 dualboot_update.py update {' '.join(found)}"
+                say(f"\nЗібрати: python3 multiboot_update.py update {' '.join(found)}"
                     + (" --beta" if a.beta else ""))
         elif a.cmd == "update":
             done = update(names, a.beta, a.force)

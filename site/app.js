@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 
 // ── i18n: Ukrainian lives in the HTML, English here ────────────────────
 const EN = {
-  title: "Three firmwares on one Heltec V3",
+  title: "Multiboot for Heltec V3",
   lead: "Meshtastic, RNode (Reticulum) and MeshCore on a single Heltec WiFi LoRa 32 V3. Pick the firmware from a boot menu; each keeps its own settings.",
   flashTitle: "Flash from the browser",
   unsupported: "Your browser can't talk to USB serial ports. Open this page in Chrome or Edge on a computer.",
@@ -33,7 +33,7 @@ const EN = {
   useMt: 'Meshtastic app (Android, iOS, <a href="https://client.meshtastic.org">web</a>) over Bluetooth or USB.',
   useRn: "Over USB with Reticulum / NomadNet / MeshChat, or over Bluetooth with Sideband. To pair Bluetooth, hold <kbd>PRG</kbd> for 5–10 s. A short press turns Bluetooth on or off.",
   useMc: "MeshCore app over Bluetooth, the device is named <code>MC_…</code>.",
-  foot: 'Unofficial build. Firmwares: <a href="https://github.com/meshtastic/firmware">Meshtastic</a> (GPL-3.0), <a href="https://github.com/markqvist/RNode_Firmware">RNode</a> (GPL-3.0), <a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a> (MIT), menu <a href="https://github.com/official-mesh/dualboot">official-mesh/dualboot</a> (AGPL-3.0). Our changes are in <a href="https://github.com/ostapyrih/heltec-v3-dualboot/tree/main/patches">patches/</a>.',
+  foot: 'Unofficial build. Firmwares: <a href="https://github.com/meshtastic/firmware">Meshtastic</a> (GPL-3.0), <a href="https://github.com/markqvist/RNode_Firmware">RNode</a> (GPL-3.0), <a href="https://github.com/meshcore-dev/MeshCore">MeshCore</a> (MIT), menu <a href="https://github.com/official-mesh/dualboot">official-mesh/dualboot</a> (AGPL-3.0). Our changes are in <a href="https://github.com/ostapyrih/heltec-v3-multiboot/tree/main/patches">patches/</a>.',
   // runtime messages
   s_load: "Downloading firmware…",
   s_connect: "Connecting to the board…",
