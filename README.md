@@ -79,9 +79,9 @@ Moving to this layout from any other firmware needs one full install (erase + fl
 | Firmware | Changes | Patch |
 |----------|---------|-------|
 | Boot menu | Heltec V3 support, 3 slots, Power Off item, 8 MB partition table | [`patches/dualboot.patch`](patches/dualboot.patch) |
-| Meshtastic | Return-to-menu hook, `heltec-v3-dualboot` build env | [`patches/meshtastic.patch`](patches/meshtastic.patch) |
+| Meshtastic | Return-to-menu hook, `heltec-v3-dualboot` build env, DIO flash mode (QIO builds can't read their settings back under the DIO bootloader) | [`patches/meshtastic.patch`](patches/meshtastic.patch) |
 | RNode | EEPROM in `nvs_rnode`, BLE MAC +1, return-to-menu hook, console mode off (it would format Meshtastic's filesystem) | [`patches/rnode.patch`](patches/rnode.patch) |
-| MeshCore | Own `mc_spiffs` partition, keeps shared NVS on format, BLE MAC +2, `MC_` BLE name prefix, return-to-menu hook | [`meshcore_dualboot.patch`](meshcore_dualboot.patch) |
+| MeshCore | Own `mc_spiffs` partition, keeps shared NVS on format, BLE MAC +2, `MC_` BLE name prefix, return-to-menu hook, DIO flash mode | [`meshcore_dualboot.patch`](meshcore_dualboot.patch) |
 
 ## Building and updating
 

@@ -18,10 +18,10 @@ index 084dd29..1336247 100644
      // initialize power HAL layer as early as possible
      powerHAL_init();
 diff --git a/variants/esp32s3/heltec_v3/platformio.ini b/variants/esp32s3/heltec_v3/platformio.ini
-index 2f53c87..7bed2b9 100644
+index 2f53c87..49b4e9a 100644
 --- a/variants/esp32s3/heltec_v3/platformio.ini
 +++ b/variants/esp32s3/heltec_v3/platformio.ini
-@@ -18,3 +18,13 @@ build_flags =
+@@ -18,3 +18,16 @@ build_flags =
    ${esp32s3_base.build_flags}
    -D HELTEC_V3
    -I variants/esp32s3/heltec_v3
@@ -30,6 +30,9 @@ index 2f53c87..7bed2b9 100644
 +extends = env:heltec-v3
 +custom_meshtastic_display_name = Heltec V3 (dualboot)
 +custom_meshtastic_partition_scheme = mesh-dualboot-8MB
++; The dualboot bootloader runs the flash in DIO. QIO-built libraries would
++; read data partitions (LittleFS, NVS) as garbage: settings never persist.
++board_build.flash_mode = dio
 +board_build.partitions = ../dualboot/partitions_app_heltec_v3_8MB.csv
 +build_flags =
 +  ${env:heltec-v3.build_flags}

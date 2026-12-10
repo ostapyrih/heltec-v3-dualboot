@@ -399,10 +399,10 @@ index d1e06eb..e76fc48 100755
  
      write_flash(args.port, args.baud, flash_size, pairs, args.dry_run)
 diff --git a/selector/platformio.ini b/selector/platformio.ini
-index d29aae3..facc785 100644
+index d29aae3..00b70c6 100644
 --- a/selector/platformio.ini
 +++ b/selector/platformio.ini
-@@ -38,6 +38,26 @@ build_flags =
+@@ -38,6 +38,27 @@ build_flags =
    -D MDB_AUTO_BOOT_MS=5000
  build_src_filter = +<*> -<net_ota/>
  
@@ -424,6 +424,7 @@ index d29aae3..facc785 100644
 +  -D MDB_OLED_ADDR=0x3C
 +  -D MDB_AUTO_BOOT_MS=5000
 +  -D MDB_N_SLOTS=3
++  -D MDB_BOOT_SERIAL_DELAY_MS=0
 +build_src_filter = +<*> -<net_ota/>
 +
  [env:t_beam_supreme]
@@ -472,7 +473,7 @@ index 73fd990..7b6e635 100644
  
  _apply()
 diff --git a/selector/src/main.cpp b/selector/src/main.cpp
-index ea2a4f6..8fa744b 100644
+index ea2a4f6..f1d0a66 100644
 --- a/selector/src/main.cpp
 +++ b/selector/src/main.cpp
 @@ -17,6 +17,7 @@
@@ -572,7 +573,18 @@ index ea2a4f6..8fa744b 100644
  static int current = SLOT_0;
  static bool oled_ok = false;
  static bool auto_boot_cancelled = false;
-@@ -136,9 +159,9 @@ static void led_pulse(int on_ms, int off_ms) {
+@@ -122,6 +145,10 @@ static volatile bool g_booting = false;
+ // through the 3-second error display gets the same boot tried again on
+ // the next loop iteration — and again, and again.
+ static bool g_boot_failed_pending_release = false;
++// PRG was already down when the selector started: the user is still holding
++// it from a firmware's return-to-menu gesture. That press must not count as
++// a long-press commit (it would boot the last slot straight back).
++static bool g_held_at_boot = false;
+ // "User has touched PRG since power-on." Used to keep the late-OLED-init
+ // path from clobbering an explicit cancellation the user already made
+ // during LED-only mode.
+@@ -136,9 +163,9 @@ static void led_pulse(int on_ms, int off_ms) {
  }
  
  // LED indicator: in normal (LED-only) operation, blinks the CURRENT
@@ -585,7 +597,7 @@ index ea2a4f6..8fa744b 100644
  extern volatile int g_phase;
  extern volatile bool oled_ok_for_led;
  static volatile int g_selection_for_led = 0;  // 0=MeshCore, 1=Meshtastic
-@@ -186,18 +209,16 @@ static void draw_serial(int countdown_ms) {
+@@ -186,18 +213,16 @@ static void draw_serial(int countdown_ms) {
      int sec = (countdown_ms + 999) / 1000;
      snprintf(tail, sizeof(tail), "auto in %ds", sec);
    }
@@ -612,7 +624,7 @@ index ea2a4f6..8fa744b 100644
  }
  
  // ── Layout (128x64) ──
-@@ -247,6 +268,7 @@ static void draw_menu_row(int idx, int y) {
+@@ -247,6 +272,7 @@ static void draw_menu_row(int idx, int y) {
  #ifdef MDB_HAS_NETOTA_MENU
      (idx == ITEM_NETOTA) ? "Net flash..." :
  #endif
@@ -620,7 +632,42 @@ index ea2a4f6..8fa744b 100644
      slot_name((Slot)idx);
    mdb_oled::text(16, y + (ROW_H - char_h) / 2, label, size, !sel);
  }
-@@ -648,9 +670,10 @@ void loop() {
+@@ -381,7 +407,11 @@ void setup() {
+   Serial.begin(115200);
+   // Boot pause: USB-CDC takes ~1 s to enumerate after a reset; this lets
+   // a host-side serial monitor connect and not miss the early diagnostics.
+-  delay(2000);
++  // Boards with a USB-UART bridge (Heltec V3: CP2102) don't need it.
++#ifndef MDB_BOOT_SERIAL_DELAY_MS
++#define MDB_BOOT_SERIAL_DELAY_MS 2000
++#endif
++  delay(MDB_BOOT_SERIAL_DELAY_MS);
+   Serial.println(F("\n[selector] mesh-dualboot starting"));
+ 
+   pinMode(MDB_PIN_BUTTON, INPUT_PULLUP);
+@@ -489,7 +519,11 @@ void setup() {
+   current = (int)load_selection();
+   g_selection_for_led = current;
+   Serial.printf("[selector] loaded last selection: %s\n", slot_name((Slot)current));
+-  if (digitalRead(MDB_PIN_BUTTON) == LOW) auto_boot_cancelled = true;
++  if (digitalRead(MDB_PIN_BUTTON) == LOW) {
++    auto_boot_cancelled = true;
++    g_held_at_boot = true;
++    g_boot_failed_pending_release = true;  // wait for release before any commit
++  }
+ 
+ #ifdef MDB_NET_OTA_HEADLESS
+   // If a firmware-side request_net_flash() set nf_pending in nvs_sel,
+@@ -616,7 +650,7 @@ static void enter_netota_menu() {
+ #endif  // MDB_HAS_NETOTA_MENU
+ 
+ void loop() {
+-  static int last_btn = HIGH;
++  static int last_btn = g_held_at_boot ? LOW : HIGH;
+   static unsigned long btn_down_ms = 0;
+   static long last_drawn_ms = -1;
+ 
+@@ -648,9 +682,10 @@ void loop() {
  #ifdef MDB_HAS_NETOTA_MENU
            Serial.printf("[selector] cycled to %s\n",
                          current == ITEM_NETOTA ? "Net flash..."
@@ -633,7 +680,7 @@ index ea2a4f6..8fa744b 100644
  #endif
            draw_menu(0);
          }
-@@ -677,6 +700,29 @@ void loop() {
+@@ -677,6 +712,29 @@ void loop() {
          return;
        }
  #endif
@@ -663,7 +710,7 @@ index ea2a4f6..8fa744b 100644
        boot_into((Slot)current);
        return;
      }
-@@ -714,6 +760,7 @@ void loop() {
+@@ -714,6 +772,7 @@ void loop() {
  #ifdef MDB_HAS_NETOTA_MENU
        (current == ITEM_NETOTA) ? "Net flash..." :
  #endif

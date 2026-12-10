@@ -138,10 +138,10 @@ index 0000000..6efd8ac
 +
 +}  // namespace mdb
 diff --git a/variants/heltec_v3/platformio.ini b/variants/heltec_v3/platformio.ini
-index bb10648..17b5b7a 100644
+index bb10648..201c1b8 100644
 --- a/variants/heltec_v3/platformio.ini
 +++ b/variants/heltec_v3/platformio.ini
-@@ -401,3 +401,14 @@ lib_deps =
+@@ -401,3 +401,17 @@ lib_deps =
  extends = Heltec_lora32_v3
  build_src_filter = ${Heltec_lora32_v3.build_src_filter}
    +<../examples/kiss_modem/>
@@ -150,6 +150,9 @@ index bb10648..17b5b7a 100644
 +[env:Heltec_v3_companion_radio_ble_dualboot]
 +extends = env:Heltec_v3_companion_radio_ble
 +board_build.partitions = partitions_app_heltec_v3_8MB.csv
++; The dualboot bootloader runs the flash in DIO. QIO-built libraries would
++; read data partitions (SPIFFS, NVS) as garbage: settings and BLE bonds lost.
++board_build.flash_mode = dio
 +build_flags =
 +  ${env:Heltec_v3_companion_radio_ble.build_flags}
 +  -D MDB_DUALBOOT=1

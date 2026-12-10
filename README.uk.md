@@ -79,9 +79,9 @@ Windows: `.\flash_heltec_v3.ps1 -Port COM3` (для 433 МГц додай `-Band
 | Прошивка | Зміни | Патч |
 |----------|-------|------|
 | Меню | Підтримка Heltec V3, 3 слоти, пункт Power Off, таблиця розділів на 8 MB | [`patches/dualboot.patch`](patches/dualboot.patch) |
-| Meshtastic | Хук повернення в меню, env `heltec-v3-dualboot` | [`patches/meshtastic.patch`](patches/meshtastic.patch) |
+| Meshtastic | Хук повернення в меню, env `heltec-v3-dualboot`, режим флешу DIO (QIO-збірка під DIO-завантажувачем не може прочитати свої налаштування) | [`patches/meshtastic.patch`](patches/meshtastic.patch) |
 | RNode | EEPROM у `nvs_rnode`, BLE MAC +1, хук повернення в меню, вимкнений console mode (він форматував би файлову систему Meshtastic) | [`patches/rnode.patch`](patches/rnode.patch) |
-| MeshCore | Власний розділ `mc_spiffs`, не стирає спільний NVS при форматуванні, BLE MAC +2, префікс імені `MC_`, хук повернення в меню | [`meshcore_dualboot.patch`](meshcore_dualboot.patch) |
+| MeshCore | Власний розділ `mc_spiffs`, не стирає спільний NVS при форматуванні, BLE MAC +2, префікс імені `MC_`, хук повернення в меню, режим флешу DIO | [`meshcore_dualboot.patch`](meshcore_dualboot.patch) |
 
 ## Збірка й оновлення
 
